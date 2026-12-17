@@ -10,6 +10,7 @@ Webová aplikácia na písanie NC programov v dialógovom jazyku Klartext pre ri
 - Kontrola programu (chyby a upozornenia)
 - 3D simulácia: obrobok s úberom materiálu, farba podľa hĺbky, valcové, guľové a rádiusové frézy (R2), korekcia polomeru RL/RR
 - Simulácia snímacích cyklov 400–417 a 1400–1420 (schematické dráhy sondy: predpolohovanie, bezpečná vzdialenosť Q320, dotyky na menovitej geometrii; bez výpočtu výsledkov)
+- Vzorový program DOSKA.H (menu → Programy → Príklad) – doplní aj chýbajúce nástroje vrátane sondy T99
 - Tabuľky bodov (.PNT): editor, import/export, FADE, `SEL PATTERN` + `CYCL CALL PAT` v simulácii
 - Import a export súborov `.H` (ASCII, CRLF), ktoré sa dajú preniesť na stroj cez sieť
 

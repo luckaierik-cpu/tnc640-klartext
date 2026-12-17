@@ -1387,7 +1387,153 @@ if(typeof module!=='undefined')module.exports={parsePNT,exportPNT,hmStamp,dmEnco
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='tnc640:v1';
-const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'}];
+const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'},{t:'99',name:'SONDA TS',r:'2',l:'100'}];
+const EXAMPLES={DOSKA:{d:'snímanie, čelo, kontúra RL, kapsa, vŕtanie, závity, guľová fréza',txt:`BEGIN PGM DOSKA MM
+BLK FORM 0.1 Z X+0 Y+0 Z-30
+BLK FORM 0.2 X+120 Y+80 Z+0
+; --- 1. snimanie hrany ---
+TOOL CALL 99 Z
+L Z+100 R0 FMAX
+TCH PROBE 1410 PROBING ON EDGE ~
+  Q1100=+20 ;1ST POINT REF AXIS ~
+  Q1101=+0 ;1ST POINT MINOR AXIS ~
+  Q1102=-5 ;1ST POINT TOOL AXIS ~
+  Q1103=+100 ;2ND POINT REF AXIS ~
+  Q1104=+0 ;2ND POINT MINOR AXIS ~
+  Q1105=-5 ;2ND POINT TOOL AXIS ~
+  Q372=+2 ;PROBING DIRECTION ~
+  Q320=+2 ;SET-UP CLEARANCE ~
+  Q260=+30 ;CLEARANCE HEIGHT ~
+  Q1125=+1 ;CLEAR. HEIGHT MODE ~
+  Q309=+0 ;ERROR REACTION ~
+  Q1126=+0 ;ALIGN ROTARY AXIS ~
+  Q1120=+0 ;TRANSER POSITION ~
+  Q1121=+0 ;CONFIRM ROTATION
+; --- 2. frezovanie celnej plochy ---
+TOOL CALL 1 Z S4000 F800
+L Z+100 R0 FMAX M3
+CYCL DEF 233 FACE MILLING ~
+  Q215=+0 ;MACHINING OPERATION ~
+  Q389=+2 ;MILLING STRATEGY ~
+  Q350=+1 ;MILLING DIRECTION ~
+  Q218=+120 ;FIRST SIDE LENGTH ~
+  Q219=+80 ;2ND SIDE LENGTH ~
+  Q227=+0 ;STARTNG PNT 3RD AXIS ~
+  Q386=-1 ;END POINT 3RD AXIS ~
+  Q369=+0 ;ALLOWANCE FOR FLOOR ~
+  Q202=+2 ;MAX. PLUNGING DEPTH ~
+  Q370=+1.2 ;TOOL PATH OVERLAP ~
+  Q207=+800 ;FEED RATE MILLING ~
+  Q385=+800 ;FINISHING FEED RATE ~
+  Q253=+2000 ;F PRE-POSITIONING ~
+  Q357=+2 ;CLEARANCE TO SIDE ~
+  Q200=+2 ;SET-UP CLEARANCE ~
+  Q204=+50 ;2ND SET-UP CLEARANCE ~
+  Q347=+0 ;1ST LIMIT ~
+  Q348=+0 ;2ND LIMIT ~
+  Q349=+0 ;3RD LIMIT ~
+  Q220=+0 ;CORNER RADIUS ~
+  Q368=+0 ;ALLOWANCE FOR SIDE ~
+  Q338=+0 ;INFEED FOR FINISHING ~
+  Q367=+0 ;SURFACE POSITION
+L X+0 Y+0 R0 FMAX
+CYCL CALL
+; --- 3. vonkajsia kontura ostrova (RL) ---
+L X-20 Y+40 R0 FMAX
+L Z-7 R0 FMAX
+APPR LCT X+10 Y+40 R10 RL F300
+L Y+70
+RND R8
+L X+110
+RND R8
+L Y+10
+RND R8
+L X+10
+RND R8
+L Y+40
+DEP LCT X-20 Y+40 R10 F1000
+L Z+50 R0 FMAX
+; --- 4. pravouhla kapsa ---
+TOOL CALL 2 Z S5000 F600
+L Z+100 R0 FMAX M3
+CYCL DEF 251 RECTANGULAR POCKET ~
+  Q215=+0 ;MACHINING OPERATION ~
+  Q218=+40 ;FIRST SIDE LENGTH ~
+  Q219=+24 ;2ND SIDE LENGTH ~
+  Q220=+4 ;CORNER RADIUS ~
+  Q368=+0.2 ;ALLOWANCE FOR SIDE ~
+  Q224=+0 ;ANGLE OF ROTATION ~
+  Q367=+0 ;POCKET POSITION ~
+  Q207=+600 ;FEED RATE MILLING ~
+  Q351=+1 ;CLIMB OR UP-CUT ~
+  Q201=-8 ;DEPTH ~
+  Q202=+3 ;PLUNGING DEPTH ~
+  Q369=+0.1 ;ALLOWANCE FOR FLOOR ~
+  Q206=+150 ;FEED RATE FOR PLNGNG ~
+  Q338=+0 ;INFEED FOR FINISHING ~
+  Q200=+2 ;SET-UP CLEARANCE ~
+  Q203=-1 ;SURFACE COORDINATE ~
+  Q204=+50 ;2ND SET-UP CLEARANCE ~
+  Q370=+1 ;TOOL PATH OVERLAP ~
+  Q366=+1 ;PLUNGE ~
+  Q385=+500 ;FINISHING FEED RATE ~
+  Q439=+0 ;FEED RATE REFERENCE
+L X+60 Y+40 R0 FMAX M99
+; --- 5. navrtanie a vrtanie ---
+PATTERN DEF ~
+  POS1 (X+20 Y+20 Z-1) ~
+  POS2 (X+100 Y+20 Z-1) ~
+  POS3 (X+100 Y+60 Z-1) ~
+  POS4 (X+20 Y+60 Z-1)
+TOOL CALL 4 Z S2000 F150
+L Z+100 R0 FMAX M3
+CYCL DEF 240 CENTERING ~
+  Q200=+2 ;SET-UP CLEARANCE ~
+  Q343=+1 ;SELECT DIA./DEPTH ~
+  Q201=-2 ;DEPTH ~
+  Q344=-9 ;DIAMETER ~
+  Q206=+150 ;FEED RATE FOR PLNGNG ~
+  Q211=+0 ;DWELL TIME AT DEPTH ~
+  Q203=+0 ;SURFACE COORDINATE ~
+  Q204=+50 ;2ND SET-UP CLEARANCE ~
+  Q342=+0 ;ROUGHING DIAMETER ~
+  Q253=+750 ;F PRE-POSITIONING
+CYCL CALL PAT FMAX
+TOOL CALL 3 Z S1800 F200
+L Z+100 R0 FMAX M3
+CYCL DEF 200 DRILLING ~
+  Q200=+2 ;SET-UP CLEARANCE ~
+  Q201=-18 ;DEPTH ~
+  Q206=+200 ;FEED RATE FOR PLNGNG ~
+  Q202=+6 ;PLUNGING DEPTH ~
+  Q210=+0 ;DWELL TIME AT TOP ~
+  Q203=+0 ;SURFACE COORDINATE ~
+  Q204=+50 ;2ND SET-UP CLEARANCE ~
+  Q211=+0 ;DWELL TIME AT DEPTH ~
+  Q395=+0 ;DEPTH REFERENCE
+CYCL CALL PAT FMAX
+; --- 6. zavity M10 ---
+TOOL CALL 5 Z S300
+L Z+100 R0 FMAX M3
+CYCL DEF 207 RIGID TAPPING ~
+  Q200=+4 ;SET-UP CLEARANCE ~
+  Q201=-14 ;DEPTH OF THREAD ~
+  Q239=+1.5 ;THREAD PITCH ~
+  Q203=+0 ;SURFACE COORDINATE ~
+  Q204=+50 ;2ND SET-UP CLEARANCE
+CYCL CALL PAT FMAX
+; --- 7. drazka gulovou frezou ---
+TOOL CALL 6 Z S6000 F500
+L Z+50 R0 FMAX M3
+L X+35 Y+15 R0 FMAX
+L Z+2 FMAX
+L Z-3 F100
+L X+85 F500
+CC X+85 Y+40
+C X+85 Y+65 DR+
+L X+35
+L Z+50 R0 FMAX M30
+END PGM DOSKA MM`}};
 const SAMPLE=`0 BEGIN PGM UKAZKA MM
 1 BLK FORM 0.1 Z X+0 Y+0 Z-30
 2 BLK FORM 0.2 X+100 Y+80 Z+0
@@ -1897,15 +2043,25 @@ function openPgmProps(){
   sheetCb=e=>{const u=e.target.closest('[data-unit]');if(u){unit=u.dataset.unit;$('shB').querySelectorAll('[data-unit]').forEach(x=>x.setAttribute('aria-pressed',x===u))}
     if(e.target.id==='pSave'){const nm=cleanName($('pName').value);if(!nm){toast('Zadajte platný názov');return}const b=blocks().slice();b[0]='BEGIN PGM '+nm+' '+unit;const l=b.length-1;if(parse(b[l]).t==='end')b[l]='END PGM '+nm+' '+unit;hideSheet();commit(b,sel)}}}
 const cleanName=s=>String(s||'').trim().toUpperCase().replace(/\s+/g,'_').replace(/[^A-Z0-9_\-]/g,'').slice(0,32);
+function loadExample(n){const x=EXAMPLES[n];let nm=n,k=1;while(Object.values(st.progs).some(p=>!p.deleted&&p.name===nm))nm=n+'_'+(++k);
+  let b=importText(x.txt);if(nm!==n){b[0]='BEGIN PGM '+nm+' MM';b[b.length-1]='END PGM '+nm+' MM'}
+  const used=new Set();for(const l of b){const m=/^TOOL CALL\s+(\d+)/.exec(l);if(m)used.add(m[1])}
+  const added=[],diff=[];for(const t of SAMPLE_TOOLS){if(!used.has(t.t))continue;const e=st.tools.find(z=>String(z.t)===t.t);
+    if(!e){st.tools.push({...t});added.push('T'+t.t)}else if(parseFloat(String(e.r).replace(',','.'))!==parseFloat(t.r)||(parseFloat(e.r2||0)||0)!==(parseFloat(t.r2||0)||0))diff.push('T'+t.t)}
+  st.tools.sort((a,b)=>(+a.t||0)-(+b.t||0));
+  const p=newProg(nm,'MM',b,{sample:true});touch(p);switchTo(p.id);hideSheet();if(added.length)toolsChanged();
+  toast('Príklad '+nm+' načítaný'+(added.length?' · pridané nástroje '+added.join(', '):'')+(diff.length?' · '+diff.join(', ')+' máte s iným polomerom – simulácia použije váš':''))}
 function openProgs(){
   const ps=Object.values(st.progs).filter(p=>!p.deleted).sort((a,b)=>b.updated-a.updated);
   const d=t=>new Date(t).toLocaleString('sk-SK',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
   sheetSimple('Programy',`<div class="btns" style="margin-bottom:10px"><button class="btn pri" id="pNew">Nový program</button><button class="btn" id="pImp">Importovať .H</button></div>
+  <div class="menu" style="margin-bottom:10px">${Object.entries(EXAMPLES).map(([n,x])=>`<button data-ex="${n}">Príklad ${n}.H<span>${esc(x.d)} · doplní chýbajúce nástroje</span></button>`).join('')}</div>
   <ul class="plist">${ps.map(p=>`<li class="${p.id===st.cur?'cur':''}"><button class="op" data-open="${p.id}"><b>${esc(p.name)}.H</b><span>${p.blocks.length} blokov · ${esc(p.unit)} · ${d(p.updated)}${p.sample&&!p.dirty?' · ukážka':''}</span></button><button class="ib" data-dupp="${p.id}" title="Duplikovať" aria-label="Duplikovať ${esc(p.name)}"><svg viewBox="0 0 24 24" style="stroke:var(--ink)"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button><button class="ib" data-delp="${p.id}" title="Zmazať" aria-label="Zmazať ${esc(p.name)}"><svg viewBox="0 0 24 24" style="stroke:var(--err)"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></li>`).join('')}</ul>
   <p class="note">${dbReady?'Programy sa ukladajú do vášho účtu a sú dostupné na všetkých zariadeniach.':'Programy sa ukladajú v tomto prehliadači.'}</p>`);
   sheetCb=e=>{const t=e.target.closest('button');if(!t)return;
     if(t.id==='pNew'){openNew();return}
     if(t.id==='pImp'){$('file').click();return}
+    if(t.dataset.ex){loadExample(t.dataset.ex);return}
     if(t.dataset.open){switchTo(t.dataset.open);hideSheet();return}
     if(t.dataset.dupp){const s=st.progs[t.dataset.dupp];let nm=s.name+'_2';let k=2;while(Object.values(st.progs).some(p=>p.name===nm))nm=s.name+'_'+(++k);
       const b=s.blocks.slice();b[0]='BEGIN PGM '+nm+' '+s.unit;if(parse(b[b.length-1]).t==='end')b[b.length-1]='END PGM '+nm+' '+s.unit;const p=newProg(nm,s.unit,b);touch(p);openProgs();return}
@@ -1992,6 +2148,7 @@ function openHelp(){sheetSimple('Pomoc',`<div class="help">
 <p><b>Simulácia:</b> 3D ťahom otáčate, v pohľadoch XY/XZ/YZ posúvate, dvoma prstami alebo kolieskom zoomujete. Ťuknutím na dráhu sa vyberie blok. Prehrávanie ukáže postup obrábania.</p>
 <p><b>Cykly:</b> parametre zodpovedajú príručke TNC 640 pre softvér 34059x-17 (10/2022). Na starších strojoch môžu niektoré posledné parametre chýbať – aplikácia na to upozorní varovaním. PATTERN DEF a cyklus 224 (DataMatrix) sa simulujú vrátane bodov; kód DataMatrix sa generuje v ASCII režime, takže rozloženie bodov sa môže od stroja líšiť, obsah je rovnaký. Snímacie cykly sa nesimulujú.</p>
 <p><b>Offline a inštalácia:</b> na adrese GitHub Pages sa aplikácia po prvom otvorení uloží do zariadenia a funguje aj bez internetu, vrátane 3D. V Chrome na Androide zvoľte v menu ⋮ „Pridať na plochu“ alebo „Inštalovať aplikáciu“, na iPhone v Safari Zdieľať → „Pridať na plochu“. Nová verzia sa stiahne automaticky pri otvorení so signálom.</p>
+<p><b>Príklad:</b> menu → Programy → Príklad DOSKA.H – kompletný program (snímanie hrany 1410, čelné frézovanie 233, kontúra s RL a APPR/DEP LCT, kapsa 251, navŕtanie/vŕtanie/závity cez PATTERN DEF, drážka guľovou frézou). Chýbajúce nástroje T1–T6 a sondu T99 doplní do tabuľky nástrojov; existujúce nástroje neprepisuje.</p>
 <p><b>Snímacie cykly:</b> TCH PROBE 400–417 a 1400–1420 sa kreslia fialovo – čiarkovane predpolohovanie, plnou čiarou snímanie. Dotyky sú na menovitej (programovanej) geometrii, sonda začína Q320 + 2 mm pred plochou, ako polomer gule sa berie R nástroja v TOOL CALL (inak 1 mm). Materiál sa neodoberá, namerané hodnoty ani vzťažné body sa nepočítajú – overuje sa poradie a kolízne pohyby. Pri Q301=0 (4xx) je prejazd medzi bodmi priamy vo výške merania; 1412 a 1416 sú zjednodušené na rovinu XY.</p>
 <p><b>Tabuľky bodov:</b> menu → Tabuľky bodov. Body X/Y/Z, FADE = bod sa preskočí. „Vložiť SEL PATTERN“ pridá do programu <span class="mono">SEL PATTERN "NAZOV.PNT"</span> a <span class="mono">CYCL CALL PAT FMAX</span>; pred tým musí byť CYCL DEF obrábacieho cyklu. Z bodu sa pripočíta k Q203 (súradnica povrchu). Súbor .PNT stiahnite a skopírujte na stroj do rovnakého adresára ako program (alebo uveďte cestu). Stĺpec CLAMP sa uchováva, ale nesimuluje. Šírky stĺpcov zodpovedajú bežnému formátu – pri prvom použití overte jednu tabuľku na stroji.</p>
 <p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150), pri malých nástrojoch jemnejšou až 1/420 (1/300) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>

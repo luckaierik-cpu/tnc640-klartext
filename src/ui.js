@@ -744,7 +744,7 @@ function openMenu(){
    <button data-m="pnts">Tabuľky bodov<span>${Object.keys(st.pnts||{}).length} tabuliek .PNT</span></button>
    <button data-m="props">Vlastnosti programu<span>názov, jednotky</span></button>
    <button data-m="net">Prenos na stroj po sieti<span>postup</span></button>
-   <button data-m="help">Pomoc<span>ako na to</span></button>
+   <button data-m="help">Pomoc<span>ako na to · verzia ${typeof APP_VER!=='undefined'?APP_VER:'?'}</span></button>
   </div><p class="note">Neoficiálna pomôcka na prípravu programov. Pred spustením na stroji program vždy overte v grafike a testovacom behu riadiaceho systému.</p>`);
   sheetCb=e=>{const t=e.target.closest('[data-m]');if(!t)return;const m=t.dataset.m;
     if(m==='progs')openProgs();if(m==='export')doExport();if(m==='copy')doCopy();if(m==='import')$('file').click();if(m==='tools')openTools();if(m==='pnts')openPnts();if(m==='props')openPgmProps();if(m==='help')openHelp();if(m==='net')openNet()}}

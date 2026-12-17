@@ -1,5 +1,5 @@
 // Offline režim: aplikácia, 3D knižnica a ikony sa uložia do telefónu.
-const VER = 'tnc640-v1';
+const VER = 'tnc640-v2';
 const CORE = ['./', './index.html', './lib/three.min.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const RUNTIME = 'tnc640-ext';
 self.addEventListener('install', e => {
@@ -14,7 +14,8 @@ function networkFirst(req) {
     let done = false;
     const fallback = () => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match('./index.html'));
     const t = setTimeout(() => fallback().then(r => { if (r && !done) { done = true; resolve(r); } }), 4000);
-    fetch(req).then(res => {
+    // obísť HTTP cache prehliadača (GitHub Pages posiela max-age=600), aby sa aktualizácia ukázala hneď
+    fetch(new Request(req.url, {cache: 'no-cache', credentials: 'same-origin'})).then(res => {
       if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put('./index.html', cp)); }
       clearTimeout(t); if (!done) { done = true; resolve(res); }
     }).catch(() => { clearTimeout(t); fallback().then(r => { if (!done) { done = true; resolve(r || Response.error()); } }); });

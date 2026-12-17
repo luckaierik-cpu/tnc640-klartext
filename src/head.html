@@ -97,12 +97,14 @@ textarea.code{flex:1;border:0;resize:none;padding:10px 12px;background:var(--bg)
 .kgrid button:active{background:var(--selbg)}
 /* simulácia */
 .vbar{display:flex;gap:6px;padding:6px 8px;align-items:center;border-bottom:1px solid var(--line);background:var(--pale2);flex:none;flex-wrap:wrap}
-.cv{flex:1;position:relative;min-height:220px;background:radial-gradient(120% 90% at 50% 30%,var(--cv1),var(--cv2));touch-action:none;overflow:hidden}
+.cv{--ink:#e8ecf8;--bg:#0b0f1c;--line:#34406a;--mut:#aab4d4;--pale:#18203c;--feed:#8fb0ff;--rap:#8a93b3;--cyc:#35d6c8;--prb:#f07cff;--acc:#ff7a45;flex:1;position:relative;min-height:220px;background:radial-gradient(130% 95% at 50% 20%,#2d3a60 0%,#141a30 55%,#080b16 100%);touch-action:none;overflow:hidden}
 #gl{pointer-events:none}
 .cv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cv .now{position:absolute;left:8px;right:8px;bottom:8px;font:13px/1.3 "JetBrains Mono",monospace;background:color-mix(in srgb,var(--bg) 85%,transparent);border:1px solid var(--line);border-radius:8px;padding:6px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.cv .now{color:var(--ink)}
 .cv .now:empty{display:none}
-.cv .lg{position:absolute;top:8px;left:8px;font-size:12px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap;pointer-events:none}
+.cv .lg{position:absolute;top:6px;left:8px;right:44px;font-size:11px;color:var(--mut);display:flex;gap:4px 9px;flex-wrap:wrap;pointer-events:none;opacity:.9}
+.vbar{gap:5px}.vbar .seg button{padding:5px 9px;min-height:34px;font-size:13px}.vbar .btn{min-height:34px;padding:0 12px;font-size:13px}
 .lg i{display:inline-block;width:18px;height:0;border-top:2px solid;vertical-align:middle;margin-right:4px}
 .play{display:flex;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);background:var(--pale2);flex:none;padding-bottom:max(6px,env(safe-area-inset-bottom))}
 .play input[type=range]{flex:1;accent-color:var(--cob);height:32px}
@@ -212,7 +214,7 @@ h3{font:600 14px/1.2 "Space Grotesk",Inter,sans-serif;margin:12px 10px 6px;color
     <div class="vbar">
       <div class="seg" role="group" aria-label="Pohľad" id="views"><button data-v="iso" aria-pressed="true">3D</button><button data-v="xy" aria-pressed="false">XY</button><button data-v="xz" aria-pressed="false">XZ</button><button data-v="yz" aria-pressed="false">YZ</button></div>
       <button class="btn" id="fit" style="flex:none;min-height:38px">Celé</button>
-      <div class="seg" role="group" aria-label="Zobraziť"><button id="tgS" aria-pressed="true" title="Obrobok s úberom materiálu">Obrobok</button><button id="tgP" aria-pressed="true" title="Dráhy nástroja">Dráhy</button><button id="ctr" aria-pressed="true" title="Dráha stredu nástroja s korekciou RL/RR">Stred</button></div>
+      <div class="seg" role="group" aria-label="Zobraziť"><button id="tgS" aria-pressed="true" title="Obrobok s úberom materiálu">Obrobok</button><button id="tgP" aria-pressed="true" title="Dráhy nástroja">Dráhy</button><button id="tgR" aria-pressed="false" title="Rýchloposuvy a nájazdy">Rýchlo</button><button id="ctr" aria-pressed="true" title="Dráha stredu nástroja s korekciou RL/RR">Stred</button></div>
     </div>
     <div class="cv" id="cv"><canvas id="gl" hidden></canvas><canvas id="cnv"></canvas>
       <div class="lg"><span><i style="border-color:var(--feed)"></i>posuv</span><span><i style="border-top-style:dashed;border-color:var(--rap)"></i>rýchloposuv</span><span><i style="border-color:var(--cyc)"></i>cyklus</span><span><i style="border-color:var(--prb)"></i>snímanie</span><span><i style="border-color:var(--acc);border-top-width:3px"></i>vybraný blok</span><span><i style="border-top-style:dotted;border-color:var(--mut)"></i>kontúra</span></div>

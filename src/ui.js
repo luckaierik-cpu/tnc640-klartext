@@ -855,22 +855,25 @@ const V={yaw:-30,pitch:58,sc:1,ox:0,oy:0,cx:0,cy:0,cz:0,name:'iso'};
 const VIEWS={iso:[-30,58],xy:[0,0],xz:[0,90],yz:[-90,90]};
 let prog=1;let playing=false;
 const LSb=(k,d)=>{try{const v=localStorage.getItem('tnc640:'+k);return v===null?d:v!=='0'}catch(e){return d}};
-let showC=LSb('showC',true),showS=LSb('showS',true),showP=LSb('showP',true);
+let showC=LSb('showC',true),showS=LSb('showS',true),showP=LSb('showP2',false),showR=LSb('showR',false);
 function P(p){const a=V.yaw*Math.PI/180,b=V.pitch*Math.PI/180;const x=p[0]-V.cx,y=p[1]-V.cy,z=p[2]-V.cz;
   const x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a);const ys=y1*Math.cos(b)+z*Math.sin(b);
   return[W/2+x1*V.sc+V.ox,H/2-ys*V.sc+V.oy]}
 function bounds(){const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];const add=p=>{for(let k=0;k<3;k++){mn[k]=Math.min(mn[k],p[k]);mx[k]=Math.max(mx[k],p[k])}};
   if(sim&&sim.stock){add(sim.stock.min);add(sim.stock.max)}
   if(sim){const top=sim.stock?sim.stock.max[2]:Infinity;const sp=Math.max(10,sim.stock?(sim.stock.max[0]-sim.stock.min[0])*0.25:30);
-    for(const mv of sim.moves)for(const p of mv.dpts)add(mv.k==='r'||mv.k==='cr'?[p[0],p[1],Math.min(p[2],top+sp)]:p)}
+    for(const mv of sim.moves){if(sim.stock&&!showR&&(mv.k==='r'||mv.k==='cr'))continue;for(const p of mv.dpts)add(mv.k==='r'||mv.k==='cr'?[p[0],p[1],Math.min(p[2],top+sp)]:p)}}
   if(!isFinite(mn[0])){add([0,0,0]);add([100,100,-20])}return[mn,mx]}
-function fitView(){if(!W)return;const[mn,mx]=bounds();
+function autoYaw(){// na výšku orientovanom plátne otočiť dlhý obrobok tak, aby využil výšku
+  if(V.name!=='iso'||V.manual||!sim||!sim.stock)return;const a=sim.stock,Lx=a.max[0]-a.min[0],Ly=a.max[1]-a.min[1];
+  V.yaw=(H>W*1.15&&Lx>1.4*Ly)?-64:(H>W*1.15&&Ly>1.4*Lx)?-28:-30}
+function fitView(){if(!W)return;autoYaw();const[mn,mx]=bounds();
   V.cx=(mn[0]+mx[0])/2;V.cy=(mn[1]+mx[1])/2;V.cz=(mn[2]+mx[2])/2;V.ox=0;V.oy=0;V.sc=1;
   let sx0=Infinity,sx1=-Infinity,sy0=Infinity,sy1=-Infinity;for(const x of[mn[0],mx[0]])for(const y of[mn[1],mx[1]])for(const z of[mn[2],mx[2]]){const p=P([x,y,z]);sx0=Math.min(sx0,p[0]);sx1=Math.max(sx1,p[0]);sy0=Math.min(sy0,p[1]);sy1=Math.max(sy1,p[1])}
-  const mxm=Math.max(44,W*0.07),mym=Math.max(44,H*0.08);V.sc=Math.min((W-2*mxm)/Math.max(1e-6,sx1-sx0),(H-2*mym-30)/Math.max(1e-6,sy1-sy0));if(!isFinite(V.sc)||V.sc<=0)V.sc=1;V.oy=-12;draw()}
-function setView(n){V.name=n;[V.yaw,V.pitch]=VIEWS[n];document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===n));fitView()}
-function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
-function isDark(){const c=css('--bg');const m=/^#(..)(..)(..)/.exec(c);return m?(parseInt(m[1],16)+parseInt(m[2],16)+parseInt(m[3],16))<200:false}
+  const mxm=Math.max(22,W*0.035),mym=Math.max(34,H*0.06);V.sc=Math.min((W-2*mxm)/Math.max(1e-6,sx1-sx0),(H-2*mym-30)/Math.max(1e-6,sy1-sy0));if(!isFinite(V.sc)||V.sc<=0)V.sc=1;V.oy=8;draw()}
+function setView(n){V.name=n;V.manual=false;[V.yaw,V.pitch]=VIEWS[n];document.querySelectorAll('#views button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===n));fitView()}
+function css(n){return getComputedStyle($('cv')).getPropertyValue(n).trim()}
+function isDark(){return true} // 3D plátno má vždy tmavé pozadie (obrobok sa na ňom lepšie odlíši)
 function resize(){const r=$('cv').getBoundingClientRect();if(!r.width||!r.height)return;DPR=Math.min(2,window.devicePixelRatio||1);const first=!W;W=r.width;H=r.height;cnv.width=W*DPR;cnv.height=H*DPR;if(G.r)G.r.setSize(W,H,false);if(first)fitView();else draw()}
 const ro=new ResizeObserver(()=>resize());ro.observe($('cv'));
 let drawReq=0;
@@ -879,7 +882,7 @@ function draw(){if(drawReq)return;drawReq=requestAnimationFrame(()=>{drawReq=0;p
 /* --- WebGL scéna (three.js, ak je k dispozícii) --- */
 const G={r:null,ok:false};
 // paleta hĺbky: od povrchu (svetlá) po dno (tmavá)
-const DEPTH=[[0xf3,0xdc,0x9b],[0xe0,0x9a,0x5c],[0x9c,0x4f,0x6e],[0x3f,0x26,0x58]];
+const DEPTH=[[0xff,0xe0,0x8a],[0xf0,0x93,0x4a],[0xb0,0x44,0x6c],[0x4d,0x27,0x74]];
 function depthRGB(t,o,k){t=Math.max(0,Math.min(1,t))*(DEPTH.length-1);const i=Math.min(DEPTH.length-2,Math.floor(t)),f=t-i;const a=DEPTH[i],b=DEPTH[i+1];
   o[k]=(a[0]+(b[0]-a[0])*f)/255;o[k+1]=(a[1]+(b[1]-a[1])*f)/255;o[k+2]=(a[2]+(b[2]-a[2])*f)/255}
 function loadThree(){if(window.THREE){initGL();return}
@@ -892,9 +895,9 @@ function initGL(){const T=window.THREE;if(!T||G.ok)return;
   if(!G.r.getContext()){G.r=null;return}
   G.r.setPixelRatio(DPR);G.r.setClearColor(0x000000,0);if(W)G.r.setSize(W,H,false);
   G.scene=new T.Scene();G.cam=new T.OrthographicCamera(-1,1,1,-1,1,40000);G.scene.add(G.cam);
-  G.hemi=new T.HemisphereLight(0xffffff,0x707888,0.75);G.scene.add(G.hemi);
-  G.key=new T.DirectionalLight(0xffffff,0.7);G.key.position.set(-0.45,0.75,1);G.cam.add(G.key);G.key.target.position.set(0,0,-1);G.cam.add(G.key.target);
-  G.fill=new T.DirectionalLight(0xffffff,0.25);G.fill.position.set(0.6,-0.3,0.4);G.cam.add(G.fill);G.fill.target.position.set(0,0,-1);G.cam.add(G.fill.target);
+  G.hemi=new T.HemisphereLight(0xdfe8ff,0x4a5270,0.6);G.scene.add(G.hemi);
+  G.key=new T.DirectionalLight(0xfff3e0,0.72);G.key.position.set(-0.45,0.75,1);G.cam.add(G.key);G.key.target.position.set(0,0,-1);G.cam.add(G.key.target);
+  G.fill=new T.DirectionalLight(0x9db8ff,0.22);G.fill.position.set(0.6,-0.3,0.4);G.cam.add(G.fill);G.fill.target.position.set(0,0,-1);G.cam.add(G.fill.target);
   G.root=new T.Group();G.scene.add(G.root);
   // nástroj
   G.tool=new T.Group();
@@ -916,29 +919,29 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   // mriežka pod obrobkom
   const s=sim.stock;const z0=s?s.min[2]:mn[2];
   const span=Math.max(mx[0]-mn[0],mx[1]-mn[1],20);const step=[1,2,5,10,20,50,100,200].find(v=>span/v<=14)||500;
-  const gx0=Math.floor((mn[0]-span*0.25)/step)*step,gx1=Math.ceil((mx[0]+span*0.25)/step)*step,gy0=Math.floor((mn[1]-span*0.25)/step)*step,gy1=Math.ceil((mx[1]+span*0.25)/step)*step;
+  const gx0=Math.floor((mn[0]-span*0.06)/step)*step,gx1=Math.ceil((mx[0]+span*0.06)/step)*step,gy0=Math.floor((mn[1]-span*0.06)/step)*step,gy1=Math.ceil((mx[1]+span*0.06)/step)*step;
   const gp=[];for(let x=gx0;x<=gx1+1e-9;x+=step)gp.push(x,gy0,z0-0.05,x,gy1,z0-0.05);for(let y=gy0;y<=gy1+1e-9;y+=step)gp.push(gx0,y,z0-0.05,gx1,y,z0-0.05);
   const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(gp,3));
-  G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:dark?0x2a3558:0xc4cce4,transparent:true,opacity:dark?0.7:0.8}));G.root.add(G.grid);G.gridStep=step;
+  G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:0x3a4673,transparent:true,opacity:0.55}));G.root.add(G.grid);G.gridStep=step;
   if(!s)return;
   const Lx=s.max[0]-s.min[0],Ly=s.max[1]-s.min[1],Lz=s.max[2]-s.min[2];if(Lx<=0||Ly<=0||Lz<=0)return;
   const mob=window.matchMedia('(max-width:899px)').matches;let rmin=Infinity;for(const mv of sim.moves)if(mv.R>0&&mv.k!=='r'&&mv.dpts.some(p=>p[2]<s.max[2]))rmin=Math.min(rmin,mv.R);
   // rozlíšenie: základ 150/230 buniek, pre malé nástroje jemnejšie (bunka ≤ R/1.3), strop 300/420
-  const base=mob?150:230,cap=mob?300:420;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
+  const base=mob?200:260,cap=mob?340:460;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
   const nx=Math.max(2,Math.round(Lx/h)),ny=Math.max(2,Math.round(Ly/h));
   const hm={nx,ny,x0:s.min[0],y0:s.min[1],hx:Lx/nx,hy:Ly/ny,top:s.max[2],bot:s.min[2],z:new Float32Array((nx+1)*(ny+1)).fill(s.max[2]),mi:0,lim:-1,d:null};
   const nv=(nx+1)*(ny+1);const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),col=new Float32Array(nv*3);
-  hm.stockC=dark?[0.55,0.59,0.67]:[0.84,0.86,0.9];
+  hm.stockC=[0.58,0.65,0.78];hm.ao=true;const cs=Math.min(hm.hx,hm.hy);hm.r1=Math.max(1,Math.round(6/cs));hm.r2=Math.max(hm.r1+1,Math.round(15/cs));
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const k=j*(nx+1)+i;pos[k*3]=hm.x0+i*hm.hx;pos[k*3+1]=hm.y0+j*hm.hy;pos[k*3+2]=hm.top;nor[k*3+2]=1;col[k*3]=hm.stockC[0];col[k*3+1]=hm.stockC[1];col[k*3+2]=hm.stockC[2]}
   const idx=new (nv>65535?Uint32Array:Uint16Array)(nx*ny*6);let q=0;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;idx[q++]=a;idx[q++]=b;idx[q++]=d;idx[q++]=a;idx[q++]=d;idx[q++]=c}
   const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(idx,1));
   hm.pA=new T.BufferAttribute(pos,3);hm.nA=new T.BufferAttribute(nor,3);hm.cA=new T.BufferAttribute(col,3);[hm.pA,hm.nA,hm.cA].forEach(a=>a.setUsage(T.DynamicDrawUsage));
   g.setAttribute('position',hm.pA);g.setAttribute('normal',hm.nA);g.setAttribute('color',hm.cA);
-  hm.mat=new T.MeshStandardMaterial({vertexColors:true,roughness:0.62,metalness:0.08,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+  hm.mat=new T.MeshStandardMaterial({vertexColors:true,roughness:0.5,metalness:0.18,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   hm.mesh=new T.Mesh(g,hm.mat);hm.mesh.frustumCulled=false;G.root.add(hm.mesh);
   // bočné steny (4 pásy)
-  hm.sides=[];const sm=new T.MeshStandardMaterial({color:dark?0x6f778a:0xb9bfca,roughness:0.7,metalness:0.05});
+  hm.sides=[];const sm=new T.MeshStandardMaterial({color:0x8693b0,roughness:0.6,metalness:0.1});
   const side=(cnt,nrm,pt)=>{const p=new Float32Array(cnt*2*3),n=new Float32Array(cnt*2*3);const ix=[];
     for(let k=0;k<cnt;k++){for(const r of[0,1]){n.set(nrm,(k*2+r)*3)}if(k<cnt-1){const a=k*2,b=a+1,c=a+2,d=a+3;ix.push(a,d,c,a,b,d)}}
     const gg=new T.BufferGeometry();const pa=new T.BufferAttribute(p,3);pa.setUsage(T.DynamicDrawUsage);gg.setAttribute('position',pa);gg.setAttribute('normal',new T.BufferAttribute(n,3));gg.setIndex(ix);
@@ -969,11 +972,16 @@ function hmAdvance(lim){const hm=G.hm;if(lim<hm.lim-1e-9){hm.z.fill(hm.top);hm.m
   if(hm.mi<M.length&&M[hm.mi].a<lim){const mv=M[hm.mi];if(mv.R>0&&mv.len&&!mv.probe)stampPts(mv.dpts,mv.R,(lim-mv.a)/mv.len,mv.R2)}
   hm.lim=lim;if(hm.d)hmFlush()}
 function hmFlush(){const hm=G.hm;const[i0,i1,j0,j1]=hm.d;hm.d=null;const nx=hm.nx,ny=hm.ny,nx1=nx+1,Z=hm.z,pos=hm.pA.array,nor=hm.nA.array,col=hm.cA.array;
-  const a0=Math.max(0,i0-1),a1=Math.min(nx,i1+1),b0=Math.max(0,j0-1),b1=Math.min(ny,j1+1);const span=Math.max(1e-6,hm.top-hm.bot),sc=hm.stockC;
+  const mg=hm.r2+1;const a0=Math.max(0,i0-mg),a1=Math.min(nx,i1+mg),b0=Math.max(0,j0-mg),b1=Math.min(ny,j1+mg);const span=Math.max(1e-6,hm.top-hm.bot),sc=hm.stockC;
+  // ambient occlusion z výškovej mapy: čím vyššie okolie nad bodom (jamy, steny), tým tmavšie
+  const DR=[[1,0],[.7071,.7071],[0,1],[-.7071,.7071],[-1,0],[-.7071,-.7071],[0,-1],[.7071,-.7071]],cs=Math.min(hm.hx,hm.hy);
   for(let j=b0;j<=b1;j++)for(let i=a0;i<=a1;i++){const k=j*nx1+i,z=Z[k];pos[k*3+2]=z;
     const zl=Z[j*nx1+Math.max(0,i-1)],zr=Z[j*nx1+Math.min(nx,i+1)],zd=Z[Math.max(0,j-1)*nx1+i],zu=Z[Math.min(ny,j+1)*nx1+i];
     const gx=(zr-zl)/(hm.hx*((i>0&&i<nx)?2:1)),gy=(zu-zd)/(hm.hy*((j>0&&j<ny)?2:1));const il=1/Math.hypot(gx,gy,1);nor[k*3]=-gx*il;nor[k*3+1]=-gy*il;nor[k*3+2]=il;
-    if(z>=hm.top-1e-4){col[k*3]=sc[0];col[k*3+1]=sc[1];col[k*3+2]=sc[2]}else depthRGB(0.08+0.92*(hm.top-z)/span,col,k*3)}
+    let oc=0,n=0;
+    if(z<hm.top-1e-4){for(const r of[hm.r1,hm.r2]){for(const d of DR){const ii=Math.max(0,Math.min(nx,Math.round(i+d[0]*r))),jj=Math.max(0,Math.min(ny,Math.round(j+d[1]*r)));const e=(Z[jj*nx1+ii]-z)/(r*cs*1.1);oc+=e<=0?0:e>=1?1:e;n++}}oc/=n}
+    const m=1-0.62*oc;
+    if(z>=hm.top-1e-4){col[k*3]=sc[0];col[k*3+1]=sc[1];col[k*3+2]=sc[2]}else{depthRGB(0.06+0.94*(hm.top-z)/span,col,k*3);col[k*3]*=m;col[k*3+1]*=m;col[k*3+2]*=m}}
   for(const A of[hm.pA,hm.nA,hm.cA]){A.updateRange.offset=b0*nx1*3;A.updateRange.count=(b1-b0+1)*nx1*3;A.needsUpdate=true}
   for(const sd of hm.sides){const p=sd.pa.array;for(let k=0;k<sd.cnt;k++){const v=sd.pt(k);const x=pos[v*3],y=pos[v*3+1];p.set([x,y,Z[v]],k*6);p.set([x,y,hm.bot],k*6+3)}sd.pa.needsUpdate=true}}
 // poloha nástroja v čase
@@ -1008,14 +1016,14 @@ function paint(){
   {const o=P([0,0,0]);if(o[0]>-20&&o[0]<W+20&&o[1]>-20&&o[1]<H+20){const r=6;ctx.lineWidth=1.4;ctx.strokeStyle=col.ink;ctx.fillStyle=col.bg;ctx.beginPath();ctx.arc(o[0],o[1],r,0,7);ctx.fill();ctx.stroke();
     ctx.fillStyle=col.ink;ctx.beginPath();ctx.moveTo(o[0],o[1]);ctx.arc(o[0],o[1],r,-Math.PI/2,0);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(o[0],o[1]);ctx.arc(o[0],o[1],r,Math.PI/2,Math.PI);ctx.closePath();ctx.fill()}}
   // dráhy
-  const styl=k=>{ctx.globalAlpha=1;if(k==='p'){ctx.strokeStyle=col.prb;ctx.setLineDash([]);ctx.lineWidth=2.4}else if(k==='pr'){ctx.strokeStyle=col.prb;ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.globalAlpha=.8}else if(k==='r'){ctx.strokeStyle=col.rap;ctx.setLineDash([5,4]);ctx.lineWidth=1;if(solid)ctx.globalAlpha=.75}else if(k==='cr'){ctx.strokeStyle=col.cyc;ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.globalAlpha=.55}else if(k==='c'){ctx.strokeStyle=col.cyc;ctx.setLineDash([]);ctx.lineWidth=solid?1.2:1.4}else{ctx.strokeStyle=col.feed;ctx.setLineDash([]);ctx.lineWidth=solid?1.4:1.8}};
+  const styl=k=>{ctx.globalAlpha=1;if(k==='p'){ctx.strokeStyle=col.prb;ctx.setLineDash([]);ctx.lineWidth=2.4}else if(k==='pr'){ctx.strokeStyle=col.prb;ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.globalAlpha=.8}else if(k==='r'){ctx.strokeStyle=col.rap;ctx.setLineDash([5,4]);ctx.lineWidth=1;if(solid)ctx.globalAlpha=.6}else if(k==='cr'){ctx.strokeStyle=col.cyc;ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.globalAlpha=.55}else if(k==='c'){ctx.strokeStyle=col.cyc;ctx.setLineDash([]);ctx.lineWidth=solid?.9:1.4;if(solid)ctx.globalAlpha=.4}else{ctx.strokeStyle=col.feed;ctx.setLineDash([]);ctx.lineWidth=solid?1.2:1.8;if(solid)ctx.globalAlpha=.7}};
   const partial=(D,f)=>{ctx.beginPath();if(f>=1){D.forEach((p,k)=>{const q=P(p);k?ctx.lineTo(...q):ctx.moveTo(...q)});return}
     let L=0;for(let k=1;k<D.length;k++)L+=Math.hypot(D[k][0]-D[k-1][0],D[k][1]-D[k-1][1],D[k][2]-D[k-1][2]);let rem=L*f;ctx.moveTo(...P(D[0]));
     for(let k=1;k<D.length;k++){const a=D[k-1],b=D[k];const l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);if(l>=rem){const t=l?rem/l:1;ctx.lineTo(...P([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]));return}rem-=l;ctx.lineTo(...P(b))}};
   if(showP){
     if(showC){ctx.strokeStyle=col.mut;ctx.lineWidth=1;ctx.setLineDash([2,3]);ctx.globalAlpha=.8;
       for(const mv of sim.moves){if(mv.a>lim)break;if(!mv.cpts)continue;partial(mv.pts,mv.len?Math.min(1,(lim-mv.a)/mv.len):1);ctx.stroke()}ctx.globalAlpha=1;ctx.setLineDash([])}
-    for(const mv of sim.moves){if(mv.a>lim)break;styl(mv.k);partial(showC?mv.dpts:mv.pts,mv.len?Math.min(1,(lim-mv.a)/mv.len):1);ctx.stroke()}
+    for(const mv of sim.moves){if(mv.a>lim)break;if(!showR&&(mv.k==='r'||mv.k==='cr'))continue;styl(mv.k);partial(showC?mv.dpts:mv.pts,mv.len?Math.min(1,(lim-mv.a)/mv.len):1);ctx.stroke()}
     ctx.globalAlpha=1;ctx.setLineDash([])}
   // vybraný blok (s halo)
   ctx.lineJoin='round';ctx.lineCap='round';
@@ -1031,6 +1039,7 @@ function paint(){
       $('now').textContent='N'+tip.mv.i+'  '+(blocks()[tip.mv.i]||'').split('\n')[0]+'   X'+fnum(p[0])+' Y'+fnum(p[1])+' Z'+fnum(p[2]);hiRun(tip.mv.i)}else{$('now').textContent='';hiRun(-1)}}
   else{$('now').textContent=sim.moves.length?'':'Žiadne dráhy na zobrazenie – pridajte TOOL CALL a pohyby.';}
   triad(col);if(solid)depthBar(col);
+  {const lg=document.querySelector('.cv .lg');if(lg)lg.hidden=!(showP||showR||!solid)}
 }
 function pill(t,x,y,col,al){ctx.font='600 11px "JetBrains Mono",monospace';const w=ctx.measureText(t).width+10;ctx.textBaseline='middle';
   ctx.fillStyle=col.bg;ctx.globalAlpha=.88;ctx.beginPath();ctx.roundRect?ctx.roundRect(x-w/2,y-9,w,18,5):ctx.rect(x-w/2,y-9,w,18);ctx.fill();ctx.globalAlpha=1;
@@ -1071,20 +1080,20 @@ cnv.addEventListener('pointerdown',e=>{cnv.setPointerCapture(e.pointerId);ptrs.s
 cnv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const pr=ptrs.get(e.pointerId);const dx=e.offsetX-pr[0],dy=e.offsetY-pr[1];ptrs.set(e.pointerId,[e.offsetX,e.offsetY]);
   if(downAt&&Math.hypot(e.offsetX-downAt[0],e.offsetY-downAt[1])>5)dragged=true;
   if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];zoomAt(d/pinch.d,m[0],m[1]);V.ox+=m[0]-pinch.m[0];V.oy+=m[1]-pinch.m[1];pinch={d,m};draw();return}
-  if(ptrs.size===1){if(V.name==='iso'&&!e.shiftKey&&e.button!==1){V.yaw-=dx*0.45;V.pitch=Math.max(0,Math.min(90,V.pitch+dy*0.45))}else{V.ox+=dx;V.oy+=dy}draw()}});
+  if(ptrs.size===1){if(V.name==='iso'&&!e.shiftKey&&e.button!==1){V.manual=true;V.yaw-=dx*0.45;V.pitch=Math.max(0,Math.min(90,V.pitch+dy*0.45))}else{V.ox+=dx;V.oy+=dy}draw()}});
 const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!dragged&&downAt&&ptrs.size===0)pick(downAt[0],downAt[1]);downAt=null};
 cnv.addEventListener('pointerup',up);cnv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;downAt=null});
 cnv.addEventListener('wheel',e=>{e.preventDefault();zoomAt(Math.exp(-e.deltaY*0.0015),e.offsetX,e.offsetY);draw()},{passive:false});
 cnv.addEventListener('dblclick',()=>fitView());
 function zoomAt(f,x,y){const ns=Math.max(0.01,Math.min(500,V.sc*f));f=ns/V.sc;V.ox=(V.ox-(x-W/2))*f+(x-W/2);V.oy=(V.oy-(y-H/2))*f+(y-H/2);V.sc=ns}
 function pick(x,y){if(!sim)return;let best=null,bd=14;const lim=prog*sim.total;
-  for(const mv of sim.moves){if(mv.a>lim)break;const D=showC?mv.dpts:mv.pts;for(let k=1;k<D.length;k++){const a=P(D[k-1]),b=P(D[k]);const d=segD(x,y,a,b);if(d<bd){bd=d;best=mv}}}
+  for(const mv of sim.moves){if(mv.a>lim)break;if(!showR&&(mv.k==='r'||mv.k==='cr'))continue;const D=showC?mv.dpts:mv.pts;for(let k=1;k<D.length;k++){const a=P(D[k-1]),b=P(D[k]);const d=segD(x,y,a,b);if(d<bd){bd=d;best=mv}}}
   if(best){sel=best.i;renderList();scrollSel();draw();toast('N'+best.i+': '+(blocks()[best.i]||'').split('\n')[0])}}
 function segD(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1];const l=dx*dx+dy*dy;let t=l?((x-a[0])*dx+(y-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
 $('views').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)setView(b.dataset.v)});
 $('fit').onclick=fitView;
 function tgl(id,k,get,set){const b=$(id);b.setAttribute('aria-pressed',get());b.onclick=()=>{set(!get());b.setAttribute('aria-pressed',get());try{localStorage.setItem('tnc640:'+k,get()?'1':'0')}catch(e){}draw()}}
-tgl('ctr','showC',()=>showC,v=>showC=v);tgl('tgS','showS',()=>showS,v=>showS=v);tgl('tgP','showP',()=>showP,v=>showP=v);
+tgl('ctr','showC',()=>showC,v=>showC=v);tgl('tgS','showS',()=>showS,v=>showS=v);tgl('tgP','showP2',()=>showP,v=>showP=v);tgl('tgR','showR',()=>showR,v=>{showR=v;fitView()});
 $('prog').addEventListener('input',e=>{prog=+e.target.value/1000;stopPlay();draw()});
 let lastT=0;
 function stepPlay(t){if(!playing)return;const dt=lastT?(t-lastT)/1000:0;lastT=t;prog=Math.min(1,prog+dt/(+$('spd').value));$('prog').value=Math.round(prog*1000);draw();if(prog>=1){stopPlay();return}requestAnimationFrame(stepPlay)}

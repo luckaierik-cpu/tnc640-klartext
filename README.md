@@ -5,9 +5,10 @@ Webová aplikácia na písanie NC programov v dialógovom jazyku Klartext pre ri
 **Otvoriť:** https://luckaierik-cpu.github.io/tnc640-klartext/
 
 ## Funkcie
-- Vkladanie blokov cez softklávesy a formuláre: dráhy (L, C, CR, CT, LP, CP, RND, CHF), APPR/DEP, TOOL CALL, cykly (vŕtanie, závity, kapsy, SL kontúry, vzory, transformácie, snímanie), LBL, Q-parametre
+- Vkladanie blokov cez softklávesy a formuláre: dráhy (L, C, CR, CT, LP, CP, RND, CHF), APPR/DEP, TOOL CALL, cykly (vŕtanie, závity, kapsy, SL kontúry vrátane 3D ťahu 276, vzory 220/221, PATTERN DEF, kód DataMatrix 224, transformácie, snímanie 4xx a 14xx), LBL, Q-parametre
+- Parametre cyklov podľa príručky HEIDENHAIN TNC 640, softvér 34059x-17 (10/2022)
 - Kontrola programu (chyby a upozornenia)
-- 3D simulácia: obrobok s úberom materiálu, farba podľa hĺbky, model nástroja, korekcia polomeru RL/RR
+- 3D simulácia: obrobok s úberom materiálu, farba podľa hĺbky, valcové, guľové a rádiusové frézy (R2), korekcia polomeru RL/RR
 - Import a export súborov `.H` (ASCII, CRLF), ktoré sa dajú preniesť na stroj cez sieť
 
 ## Offline a inštalácia na plochu

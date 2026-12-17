@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#1240e0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<meta name="claude:search" content="Mobilný editor NC programov v dialógovom jazyku Klartext pre riadiaci systém TNC 640: bloky sa vkladajú cez softklávesy a formuláre (dráhy, APPR/DEP, TOOL CALL, vŕtacie, závitové, kapsové, SL a snímacie cykly, vzory, transformácie, LBL, Q-parametre). Program sa kontroluje a simuluje v 3D: tieňovaný obrobok s úberom materiálu a farbou podľa hĺbky, model nástroja, kóty a dráha stredu nástroja s korekciou RL/RR. Export súborov .H v ASCII s CRLF pre sieťový disk stroja. Podobné CNC simulátoru alebo programovacej stanici.">
+<meta name="claude:search" content="Mobilný editor NC programov v dialógovom jazyku Klartext pre riadiaci systém TNC 640: bloky sa vkladajú cez softklávesy a formuláre (dráhy, APPR/DEP, TOOL CALL, vŕtacie, závitové, kapsové, SL a snímacie cykly, vzory, transformácie, LBL, Q-parametre). Program sa kontroluje a simuluje v 3D: tieňovaný obrobok s úberom materiálu a farbou podľa hĺbky, model nástroja vrátane guľových fréz, kóty a dráha stredu nástroja s korekciou RL/RR. Export súborov .H v ASCII s CRLF pre sieťový disk stroja. Podobné CNC simulátoru alebo programovacej stanici.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -452,6 +452,71 @@ const CY={
 417:{n:'DATUM IN TS AXIS',g:'probe',q:[263,264,294,320,260,305,333,303],d:{263:20,264:20}}
 };
 /* staré cykly s podblokmi x.0 / x.1 … */
+/* Parametre cyklov podľa príručky HEIDENHAIN TNC 640 (34059x-17, 10/2022):
+   Programming of Machining Cycles (1303406-22) a Measuring Cycles (1303409-22).
+   n: [názov, [[Q, predvolená hodnota z príkladu, komentár], ...]] */
+const MAN={
+20:["CONTOUR DATA",[[1,-20,"MILLING DEPTH"],[2,1,"TOOL PATH OVERLAP"],[3,0.2,"ALLOWANCE FOR SIDE"],[4,0.1,"ALLOWANCE FOR FLOOR"],[5,0,"SURFACE COORDINATE"],[6,2,"SET-UP CLEARANCE"],[7,50,"CLEARANCE HEIGHT"],[8,0,"ROUNDING RADIUS"],[9,1,"ROTATIONAL DIRECTION"]]],
+21:["PILOT DRILLING",[[10,-5,"PLUNGING DEPTH"],[11,150,"FEED RATE FOR PLNGNG"],[13,0,"ROUGH-OUT TOOL"]]],
+22:["ROUGH-OUT",[[10,-5,"PLUNGING DEPTH"],[11,150,"FEED RATE FOR PLNGNG"],[12,500,"FEED RATE F. ROUGHNG"],[18,0,"COARSE ROUGHING TOOL"],[19,0,"FEED RATE FOR RECIP."],[208,99999,"RETRACTION FEED RATE"],[401,100,"FEED RATE FACTOR"],[404,0,"FINE ROUGH STRATEGY"]]],
+23:["FLOOR FINISHING",[[11,150,"FEED RATE FOR PLNGNG"],[12,500,"FEED RATE F. ROUGHNG"],[208,99999,"RETRACTION FEED RATE"]]],
+24:["SIDE FINISHING",[[9,1,"ROTATIONAL DIRECTION"],[10,5,"PLUNGING DEPTH"],[11,150,"FEED RATE FOR PLNGNG"],[12,500,"FEED RATE F. ROUGHNG"],[14,0,"ALLOWANCE FOR SIDE"],[438,-1,"ROUGH-OUT TOOL"]]],
+25:["CONTOUR TRAIN",[[1,-20,"MILLING DEPTH"],[3,0,"ALLOWANCE FOR SIDE"],[5,0,"SURFACE COORDINATE"],[7,50,"CLEARANCE HEIGHT"],[10,-5,"PLUNGING DEPTH"],[11,150,"FEED RATE FOR PLNGNG"],[12,500,"FEED RATE F. ROUGHNG"],[15,1,"CLIMB OR UP-CUT"],[18,0,"COARSE ROUGHING TOOL"],[446,0.01,"RESIDUAL MATERIAL"],[447,10,"CONNECTION DISTANCE"],[448,2,"PATH EXTENSION"]]],
+200:["DRILLING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[202,5,"PLUNGING DEPTH"],[210,0,"DWELL TIME AT TOP"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[211,0,"DWELL TIME AT DEPTH"],[395,0,"DEPTH REFERENCE"]]],
+201:["REAMING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[211,0,"DWELL TIME AT DEPTH"],[208,99999,"RETRACTION FEED RATE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"]]],
+202:["BORING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[211,0,"DWELL TIME AT DEPTH"],[208,99999,"RETRACTION FEED RATE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[214,0,"DISENGAGING DIRECTN"],[336,0,"ANGLE OF SPINDLE"]]],
+203:["UNIVERSAL DRILLING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[202,5,"PLUNGING DEPTH"],[210,0,"DWELL TIME AT TOP"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[212,0,"DECREMENT"],[213,0,"NR OF BREAKS"],[205,0,"MIN. PLUNGING DEPTH"],[211,0,"DWELL TIME AT DEPTH"],[208,99999,"RETRACTION FEED RATE"],[256,0.2,"DIST FOR CHIP BRKNG"],[395,0,"DEPTH REFERENCE"]]],
+204:["BACK BORING",[[200,2,"SET-UP CLEARANCE"],[249,5,"DEPTH OF COUNTERBORE"],[250,20,"MATERIAL THICKNESS"],[251,3.5,"OFF-CENTER DISTANCE"],[252,15,"TOOL EDGE HEIGHT"],[253,750,"F PRE-POSITIONING"],[254,200,"F COUNTERBORING"],[255,0,"DWELL TIME"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[214,0,"DISENGAGING DIRECTN"],[336,0,"ANGLE OF SPINDLE"]]],
+205:["UNIVERSAL PECKING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[202,5,"PLUNGING DEPTH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[212,0,"DECREMENT"],[205,0,"MIN. PLUNGING DEPTH"],[258,0.2,"UPPER ADV STOP DIST"],[259,0.2,"LOWER ADV STOP DIST"],[257,0,"DEPTH FOR CHIP BRKNG"],[256,0.2,"DIST FOR CHIP BRKNG"],[211,0,"DWELL TIME AT DEPTH"],[379,0,"STARTING POINT"],[253,750,"F PRE-POSITIONING"],[208,99999,"RETRACTION FEED RATE"],[395,0,"DEPTH REFERENCE"],[373,0,"FEED AFTER REMOVAL"]]],
+206:["TAPPING",[[200,2,"SET-UP CLEARANCE"],[201,-25,"DEPTH OF THREAD"],[206,150,"FEED RATE FOR PLNGNG"],[211,0,"DWELL TIME AT DEPTH"],[203,0,"SURFACE COORDINATE"],[204,10,"2ND SET-UP CLEARANCE"]]],
+207:["RIGID TAPPING",[[200,2,"SET-UP CLEARANCE"],[201,-18,"DEPTH OF THREAD"],[239,1,"THREAD PITCH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"]]],
+208:["BORE MILLING",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[334,0.25,"PLUNGING DEPTH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[335,5,"NOMINAL DIAMETER"],[342,0,"ROUGHING DIAMETER"],[351,1,"CLIMB OR UP-CUT"],[370,0,"TOOL PATH OVERLAP"]]],
+209:["TAPPING W/ CHIP BRKG",[[200,2,"SET-UP CLEARANCE"],[201,-18,"DEPTH OF THREAD"],[239,1,"THREAD PITCH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[257,0,"DEPTH FOR CHIP BRKNG"],[256,1,"DIST FOR CHIP BRKNG"],[336,0,"ANGLE OF SPINDLE"],[403,1,"RPM FACTOR"]]],
+220:["POLAR PATTERN",[[216,50,"CENTER IN 1ST AXIS"],[217,50,"CENTER IN 2ND AXIS"],[244,60,"PITCH CIRCLE DIAMETR"],[245,0,"STARTING ANGLE"],[246,360,"STOPPING ANGLE"],[247,0,"STEPPING ANGLE"],[241,8,"NR OF REPETITIONS"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[301,1,"MOVE TO CLEARANCE"],[365,0,"TYPE OF TRAVERSE"]]],
+221:["CARTESIAN PATTERN",[[225,15,"STARTNG PNT 1ST AXIS"],[226,15,"STARTNG PNT 2ND AXIS"],[237,10,"SPACING IN 1ST AXIS"],[238,8,"SPACING IN 2ND AXIS"],[242,6,"NUMBER OF COLUMNS"],[243,4,"NUMBER OF LINES"],[224,15,"ANGLE OF ROTATION"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[301,1,"MOVE TO CLEARANCE"]]],
+224:["DATAMATRIX CODE PATTERN",[[225,0,"STARTNG PNT 1ST AXIS"],[226,0,"STARTNG PNT 2ND AXIS"],["S501","\"\"","TEXT"],[458,1,"SIZE SELECTION"],[459,1,"SIZE"],[224,0,"ANGLE OF ROTATION"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"]]],
+225:["ENGRAVING",[["S500","\"\"","ENGRAVING TEXT"],[513,10,"CHARACTER HEIGHT"],[514,0,"SPACE FACTOR"],[515,0,"FONT"],[516,0,"TEXT ARRANGEMENT"],[374,0,"ANGLE OF ROTATION"],[517,50,"CIRCLE RADIUS"],[207,500,"FEED RATE MILLING"],[201,-2,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[367,0,"TEXT POSITION"],[574,0,"TEXT LENGTH"],[202,0,"MAX. PLUNGING DEPTH"]]],
+232:["FACE MILLING",[[389,2,"STRATEGY"],[225,0,"STARTNG PNT 1ST AXIS"],[226,0,"STARTNG PNT 2ND AXIS"],[227,2.5,"STARTNG PNT 3RD AXIS"],[386,0,"END POINT 3RD AXIS"],[218,150,"FIRST SIDE LENGTH"],[219,75,"2ND SIDE LENGTH"],[202,5,"MAX. PLUNGING DEPTH"],[369,0,"ALLOWANCE FOR FLOOR"],[370,1,"MAX. OVERLAP"],[207,500,"FEED RATE MILLING"],[385,500,"FINISHING FEED RATE"],[253,750,"F PRE-POSITIONING"],[200,2,"SET-UP CLEARANCE"],[357,2,"CLEARANCE TO SIDE"],[204,50,"2ND SET-UP CLEARANCE"]]],
+233:["FACE MILLING",[[215,0,"MACHINING OPERATION"],[389,2,"MILLING STRATEGY"],[350,1,"MILLING DIRECTION"],[218,60,"FIRST SIDE LENGTH"],[219,20,"2ND SIDE LENGTH"],[227,0,"STARTNG PNT 3RD AXIS"],[386,0,"END POINT 3RD AXIS"],[369,0,"ALLOWANCE FOR FLOOR"],[202,5,"MAX. PLUNGING DEPTH"],[370,1,"TOOL PATH OVERLAP"],[207,500,"FEED RATE MILLING"],[385,500,"FINISHING FEED RATE"],[253,750,"F PRE-POSITIONING"],[357,2,"CLEARANCE TO SIDE"],[200,2,"SET-UP CLEARANCE"],[204,50,"2ND SET-UP CLEARANCE"],[347,0,"1ST LIMIT"],[348,0,"2ND LIMIT"],[349,0,"3RD LIMIT"],[220,0,"CORNER RADIUS"],[368,0,"ALLOWANCE FOR SIDE"],[338,0,"INFEED FOR FINISHING"],[367,-1,"SURFACE POSITION"]]],
+240:["CENTERING",[[200,2,"SET-UP CLEARANCE"],[343,1,"SELECT DIA./DEPTH"],[201,-2,"DEPTH"],[344,-10,"DIAMETER"],[206,150,"FEED RATE FOR PLNGNG"],[211,0,"DWELL TIME AT DEPTH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[342,12,"ROUGHING DIAMETER"],[253,500,"F PRE-POSITIONING"]]],
+241:["SINGLE-LIP D.H.DRLNG",[[200,2,"SET-UP CLEARANCE"],[201,-20,"DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[211,0,"DWELL TIME AT DEPTH"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[379,0,"STARTING POINT"],[253,750,"F PRE-POSITIONING"],[208,1000,"RETRACTION FEED RATE"],[426,5,"DIR. OF SPINDLE ROT."],[427,50,"ROT.SPEED INFEED/OUT"],[428,500,"ROT. SPEED DRILLING"],[429,8,"COOLANT ON"],[430,9,"COOLANT OFF"],[435,0,"DWELL DEPTH"],[401,100,"FEED RATE FACTOR"],[202,99999,"MAX. PLUNGING DEPTH"],[212,0,"DECREMENT"],[205,0,"MIN. PLUNGING DEPTH"]]],
+247:["PRESETTING",[[339,4,"PRESET NUMBER"]]],
+251:["RECTANGULAR POCKET",[[215,0,"MACHINING OPERATION"],[218,60,"FIRST SIDE LENGTH"],[219,20,"2ND SIDE LENGTH"],[220,0,"CORNER RADIUS"],[368,0,"ALLOWANCE FOR SIDE"],[224,0,"ANGLE OF ROTATION"],[367,0,"POCKET POSITION"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[369,0,"ALLOWANCE FOR FLOOR"],[206,150,"FEED RATE FOR PLNGNG"],[338,0,"INFEED FOR FINISHING"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[370,1,"TOOL PATH OVERLAP"],[366,1,"PLUNGE"],[385,500,"FINISHING FEED RATE"],[439,0,"FEED RATE REFERENCE"]]],
+252:["CIRCULAR POCKET",[[215,0,"MACHINING OPERATION"],[223,50,"CIRCLE DIAMETER"],[368,0,"ALLOWANCE FOR SIDE"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[369,0,"ALLOWANCE FOR FLOOR"],[206,150,"FEED RATE FOR PLNGNG"],[338,0,"INFEED FOR FINISHING"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[370,1,"TOOL PATH OVERLAP"],[366,1,"PLUNGE"],[385,500,"FINISHING FEED RATE"],[439,0,"FEED RATE REFERENCE"]]],
+253:["SLOT MILLING",[[215,0,"MACHINING OPERATION"],[218,60,"SLOT LENGTH"],[219,10,"SLOT WIDTH"],[368,0,"ALLOWANCE FOR SIDE"],[374,0,"ANGLE OF ROTATION"],[367,0,"SLOT POSITION"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[369,0,"ALLOWANCE FOR FLOOR"],[206,150,"FEED RATE FOR PLNGNG"],[338,0,"INFEED FOR FINISHING"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[366,2,"PLUNGE"],[385,500,"FINISHING FEED RATE"],[439,3,"FEED RATE REFERENCE"]]],
+254:["CIRCULAR SLOT",[[215,0,"MACHINING OPERATION"],[219,10,"SLOT WIDTH"],[368,0,"ALLOWANCE FOR SIDE"],[375,60,"PITCH CIRCLE DIAMETR"],[367,0,"REF. SLOT POSITION"],[216,50,"CENTER IN 1ST AXIS"],[217,50,"CENTER IN 2ND AXIS"],[376,0,"STARTING ANGLE"],[248,0,"ANGULAR LENGTH"],[378,0,"STEPPING ANGLE"],[377,1,"NR OF REPETITIONS"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[369,0,"ALLOWANCE FOR FLOOR"],[206,150,"FEED RATE FOR PLNGNG"],[338,0,"INFEED FOR FINISHING"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[366,2,"PLUNGE"],[385,500,"FINISHING FEED RATE"],[439,0,"FEED RATE REFERENCE"]]],
+256:["RECTANGULAR STUD",[[218,60,"FIRST SIDE LENGTH"],[424,75,"WORKPC. BLANK SIDE 1"],[219,20,"2ND SIDE LENGTH"],[425,60,"WORKPC. BLANK SIDE 2"],[220,0,"CORNER RADIUS"],[368,0,"ALLOWANCE FOR SIDE"],[224,0,"ANGLE OF ROTATION"],[367,0,"STUD POSITION"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[206,3000,"FEED RATE FOR PLNGNG"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[370,1,"TOOL PATH OVERLAP"],[437,0,"APPROACH POSITION"],[215,1,"MACHINING OPERATION"],[369,0,"ALLOWANCE FOR FLOOR"],[338,0,"INFEED FOR FINISHING"],[385,500,"FEED RATE FOR FINISHING"]]],
+257:["CIRCULAR STUD",[[223,50,"FINISHED PART DIA."],[222,52,"WORKPIECE BLANK DIA."],[368,0,"ALLOWANCE FOR SIDE"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[206,3000,"FEED RATE FOR PLNGNG"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[370,1,"TOOL PATH OVERLAP"],[376,-1,"STARTING ANGLE"],[215,1,"MACHINING OPERATION"],[369,0,"ALLOWANCE FOR FLOOR"],[338,0,"INFEED FOR FINISHING"],[385,500,"FINISHING FEED RATE"]]],
+258:["POLYGON STUD",[[573,0,"REFERENCE CIRCLE"],[571,50,"REF-CIRCLE DIAMETER"],[222,52,"WORKPIECE BLANK DIA."],[572,6,"NUMBER OF CORNERS"],[224,0,"ANGLE OF ROTATION"],[220,0,"RADIUS / CHAMFER"],[368,0,"ALLOWANCE FOR SIDE"],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[206,3000,"FEED RATE FOR PLNGNG"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[370,1,"TOOL PATH OVERLAP"],[215,0,"MACHINING OPERATION"],[369,0,"ALLOWANCE FOR FLOOR"],[338,0,"INFEED FOR FINISHING"],[385,500,"FINISHING FEED RATE"]]],
+262:["THREAD MILLING",[[335,5,"NOMINAL DIAMETER"],[239,1,"THREAD PITCH"],[201,-18,"DEPTH OF THREAD"],[355,0,"THREADS PER STEP"],[253,750,"F PRE-POSITIONING"],[351,1,"CLIMB OR UP-CUT"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[207,500,"FEED RATE MILLING"],[512,0,"FEED FOR APPROACH"]]],
+263:["THREAD MLLNG/CNTSNKG",[[335,5,"NOMINAL DIAMETER"],[239,1,"THREAD PITCH"],[201,-18,"DEPTH OF THREAD"],[356,-20,"COUNTERSINKING DEPTH"],[253,750,"F PRE-POSITIONING"],[351,1,"CLIMB OR UP-CUT"],[200,2,"SET-UP CLEARANCE"],[357,0.2,"CLEARANCE TO SIDE"],[358,0,"DEPTH AT FRONT"],[359,0,"OFFSET AT FRONT"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[254,200,"F COUNTERBORING"],[207,500,"FEED RATE MILLING"],[512,0,"FEED FOR APPROACH"]]],
+264:["THREAD DRILLNG/MLLNG",[[335,5,"NOMINAL DIAMETER"],[239,1,"THREAD PITCH"],[201,-18,"DEPTH OF THREAD"],[356,-20,"TOTAL HOLE DEPTH"],[253,750,"F PRE-POSITIONING"],[351,1,"CLIMB OR UP-CUT"],[202,5,"PLUNGING DEPTH"],[258,0.2,"UPPER ADV STOP DIST"],[257,0,"DEPTH FOR CHIP BRKNG"],[256,0.2,"DIST FOR CHIP BRKNG"],[358,0,"DEPTH AT FRONT"],[359,0,"OFFSET AT FRONT"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[206,150,"FEED RATE FOR PLNGNG"],[207,500,"FEED RATE MILLING"],[512,0,"FEED FOR APPROACH"]]],
+265:["HEL. THREAD DRLG/MLG",[[335,5,"NOMINAL DIAMETER"],[239,1,"THREAD PITCH"],[201,-18,"DEPTH OF THREAD"],[253,750,"F PRE-POSITIONING"],[358,0,"DEPTH AT FRONT"],[359,0,"OFFSET AT FRONT"],[360,0,"COUNTERSINK PROCESS"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[254,200,"F COUNTERBORING"],[207,500,"FEED RATE MILLING"]]],
+267:["OUTSIDE THREAD MLLNG",[[335,10,"NOMINAL DIAMETER"],[239,1.5,"THREAD PITCH"],[201,-20,"DEPTH OF THREAD"],[355,0,"THREADS PER STEP"],[253,750,"F PRE-POSITIONING"],[351,1,"CLIMB OR UP-CUT"],[200,2,"SET-UP CLEARANCE"],[358,0,"DEPTH AT FRONT"],[359,0,"OFFSET AT FRONT"],[203,30,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[254,150,"F COUNTERBORING"],[207,500,"FEED RATE MILLING"],[512,0,"FEED FOR APPROACH"]]],
+270:["CONTOUR TRAIN DATA",[[390,1,"TYPE OF APPROACH"],[391,1,"RADIUS COMPENSATION"],[392,5,"RADIUS"],[393,90,"CENTER ANGLE"],[394,0,"DISTANCE"]]],
+275:["TROCHOIDAL SLOT",[[215,0,"MACHINING OPERATION"],[219,10,"SLOT WIDTH"],[368,0,"ALLOWANCE FOR SIDE"],[436,2,"INFEED PER REV."],[207,500,"FEED RATE MILLING"],[351,1,"CLIMB OR UP-CUT"],[201,-20,"DEPTH"],[202,5,"PLUNGING DEPTH"],[206,150,"FEED RATE FOR PLNGNG"],[338,0,"INFEED FOR FINISHING"],[385,500,"FINISHING FEED RATE"],[200,2,"SET-UP CLEARANCE"],[203,0,"SURFACE COORDINATE"],[204,50,"2ND SET-UP CLEARANCE"],[366,2,"PLUNGE"],[369,0,"ALLOWANCE FOR FLOOR"],[439,0,"FEED RATE REFERENCE"]]],
+276:["THREE-D CONT. TRAIN",[[1,-20,"MILLING DEPTH"],[3,0,"ALLOWANCE FOR SIDE"],[7,50,"CLEARANCE HEIGHT"],[10,-5,"PLUNGING DEPTH"],[11,150,"FEED RATE FOR PLNGNG"],[12,500,"FEED RATE F. ROUGHNG"],[15,1,"CLIMB OR UP-CUT"],[18,0,"COARSE ROUGHING TOOL"],[446,0.01,"RESIDUAL MATERIAL"],[447,10,"CONNECTION DISTANCE"],[448,2,"PATH EXTENSION"]]],
+400:["BASIC ROTATION",[[263,10,"1ST POINT 1ST AXIS"],[264,3.5,"1ST POINT 2ND AXIS"],[265,25,"2ND POINT 1ST AXIS"],[266,2,"2ND PNT IN 2ND AXIS"],[272,2,"MEASURING AXIS"],[267,1,"TRAVERSE DIRECTION"],[261,-5,"MEASURING HEIGHT"],[320,0,"SET-UP CLEARANCE"],[260,20,"CLEARANCE HEIGHT"],[301,0,"MOVE TO CLEARANCE"],[307,0,"PRESET ROTATION ANG."],[305,0,"NUMBER IN TABLE"]]],
+410:["PRESET INSIDE RECTAN",[[321,50,"CENTER IN 1ST AXIS"],[322,50,"CENTER IN 2ND AXIS"],[323,60,"FIRST SIDE LENGTH"],[324,20,"2ND SIDE LENGTH"],[261,-5,"MEASURING HEIGHT"],[320,0,"SET-UP CLEARANCE"],[260,20,"CLEARANCE HEIGHT"],[301,0,"MOVE TO CLEARANCE"],[305,10,"NUMBER IN TABLE"],[331,0,"PRESET"],[332,0,"PRESET"],[303,1,"MEAS. VALUE TRANSFER"],[381,1,"PROBE IN TS AXIS"],[382,85,"1ST CO. FOR TS AXIS"],[383,50,"2ND CO. FOR TS AXIS"],[384,0,"3RD CO. FOR TS AXIS"],[333,0,"PRESET"]]],
+411:["PRESET OUTS. RECTAN",[[321,50,"CENTER IN 1ST AXIS"],[322,50,"CENTER IN 2ND AXIS"],[323,60,"FIRST SIDE LENGTH"],[324,20,"2ND SIDE LENGTH"],[261,-5,"MEASURING HEIGHT"],[320,0,"SET-UP CLEARANCE"],[260,20,"CLEARANCE HEIGHT"],[301,0,"MOVE TO CLEARANCE"],[305,0,"NUMBER IN TABLE"],[331,0,"PRESET"],[332,0,"PRESET"],[303,1,"MEAS. VALUE TRANSFER"],[381,1,"PROBE IN TS AXIS"],[382,85,"1ST CO. FOR TS AXIS"],[383,50,"2ND CO. FOR TS AXIS"],[384,0,"3RD CO. FOR TS AXIS"],[333,1,"PRESET"]]],
+412:["PRESET INSIDE CIRCLE",[[321,50,"CENTER IN 1ST AXIS"],[322,50,"CENTER IN 2ND AXIS"],[262,75,"NOMINAL DIAMETER"],[325,0,"STARTING ANGLE"],[247,60,"STEPPING ANGLE"],[261,-5,"MEASURING HEIGHT"],[320,0,"SET-UP CLEARANCE"],[260,20,"CLEARANCE HEIGHT"],[301,0,"MOVE TO CLEARANCE"],[305,12,"NUMBER IN TABLE"],[331,0,"PRESET"],[332,0,"PRESET"],[303,1,"MEAS. VALUE TRANSFER"],[381,1,"PROBE IN TS AXIS"],[382,85,"1ST CO. FOR TS AXIS"],[383,50,"2ND CO. FOR TS AXIS"],[384,0,"3RD CO. FOR TS AXIS"],[333,1,"PRESET"],[423,4,"NO. OF PROBE POINTS"],[365,1,"TYPE OF TRAVERSE"]]],
+413:["PRESET OUTS. CIRCLE",[[321,50,"CENTER IN 1ST AXIS"],[322,50,"CENTER IN 2ND AXIS"],[262,75,"NOMINAL DIAMETER"],[325,0,"STARTING ANGLE"],[247,60,"STEPPING ANGLE"],[261,-5,"MEASURING HEIGHT"],[320,0,"SET-UP CLEARANCE"],[260,20,"CLEARANCE HEIGHT"],[301,0,"MOVE TO CLEARANCE"],[305,15,"NUMBER IN TABLE"],[331,0,"PRESET"],[332,0,"PRESET"],[303,1,"MEAS. VALUE TRANSFER"],[381,1,"PROBE IN TS AXIS"],[382,85,"1ST CO. FOR TS AXIS"],[383,50,"2ND CO. FOR TS AXIS"],[384,0,"3RD CO. FOR TS AXIS"],[333,1,"PRESET"],[423,4,"NO. OF PROBE POINTS"],[365,1,"TYPE OF TRAVERSE"]]],
+417:["PRESET IN TS AXIS",[[263,25,"1ST POINT 1ST AXIS"],[264,25,"1ST POINT 2ND AXIS"],[294,25,"1ST POINT 3RD AXIS"],[320,0,"SET-UP CLEARANCE"],[260,50,"CLEARANCE HEIGHT"],[305,0,"NUMBER IN TABLE"],[333,0,"PRESET"],[303,1,"MEAS. VALUE TRANSFER"]]],
+1400:["POSITION PROBING",[[1100,25,"1ST POINT REF AXIS"],[1101,25,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],[372,0,"PROBING DIRECTION"],[320,0,"SET-UP CLEARANCE"],[260,50,"CLEARANCE HEIGHT"],[1125,1,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1120,0,"TRANSER POSITION"]]],
+1401:["CIRCLE PROBING",[[1100,25,"1ST POINT REF AXIS"],[1101,25,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],[1116,10,"DIAMETER 1"],[1115,0,"GEOMETRY TYPE"],[423,3,"NO. OF PROBE POINTS"],[325,0,"STARTING ANGLE"],[1119,360,"ANGULAR LENGTH"],[320,0,"SET-UP CLEARANCE"],[260,50,"CLEARANCE HEIGHT"],[1125,1,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1120,0,"TRANSER POSITION"]]],
+1402:["SPHERE PROBING",[[1100,25,"1ST POINT REF AXIS"],[1101,25,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],[1116,10,"DIAMETER 1"],[423,3,"NO. OF PROBE POINTS"],[325,0,"STARTING ANGLE"],[1119,360,"ANGULAR LENGTH"],[320,0,"SET-UP CLEARANCE"],[260,50,"CLEARANCE HEIGHT"],[1125,1,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1120,0,"TRANSER POSITION"]]],
+1404:["PROBE SLOT/RIDGE",[[1100,25,"1ST POINT REF AXIS"],[1101,25,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],[1113,20,"WIDTH OF SLOT/RIDGE"],[1115,0,"GEOMETRY TYPE"],[1114,0,"ANGLE OF ROTATION"],[320,2,"SET-UP CLEARANCE"],[260,50,"CLEARANCE HEIGHT"],[1125,1,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1120,0,"TRANSER POSITION"]]],
+1410:["PROBING ON EDGE",[[1100,10,"1ST POINT REF AXIS"],[1101,50,"1ST POINT MINOR AXIS"],[1102,-10,"1ST POINT TOOL AXIS"],[1103,30,"2ND POINT REF AXIS"],[1104,50,"2ND POINT MINOR AXIS"],[1105,-10,"2ND POINT TOOL AXIS"],[372,2,"PROBING DIRECTION"],[320,0,"SET-UP CLEARANCE"],[260,100,"CLEARANCE HEIGHT"],[1125,2,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1126,0,"ALIGN ROTARY AXIS"],[1120,0,"TRANSER POSITION"],[1121,0,"CONFIRM ROTATION"]]],
+1411:["PROBING TWO CIRCLES",[[1100,0,"1ST POINT REF AXIS"],[1101,0,"1ST POINT MINOR AXIS"],[1102,0,"1ST POINT TOOL AXIS"],[1116,0,"DIAMETER 1"],[1103,0,"2ND POINT REF AXIS"],[1104,0,"2ND POINT MINOR AXIS"],[1105,0,"2ND POINT TOOL AXIS"],[1117,0,"DIAMETER 2"],[1115,0,"GEOMETRY TYPE"],[423,4,"NO. OF PROBE POINTS"],[325,0,"STARTING ANGLE"],[1119,360,"ANGULAR LENGTH"],[320,0,"SET-UP CLEARANCE"],[260,100,"CLEARANCE HEIGHT"],[1125,2,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1126,0,"ALIGN ROTARY AXIS"],[1120,0,"TRANSER POSITION"],[1121,0,"CONFIRM ROTATION"]]],
+1412:["INCLINED EDGE PROBING",[[1100,20,"1ST POINT REF AXIS"],[1101,0,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],["S400","\"+0.1-0.1\"","TOLERANCE"],[1130,30,"NOMINAL ANGLE, 1ST LINE"],[1131,1,"PROBE DIRECTION, 1ST LINE"],[1132,10,"FIRST DISTANCE, 1ST LINE"],[1133,20,"SECOND DISTANCE, 1ST LINE"],[1139,3,"OBJECT PLANE"],[320,0,"SET-UP CLEARANCE"],[260,100,"CLEARANCE HEIGHT"],[1125,2,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1126,0,"ALIGN ROTARY AXIS"],[1120,0,"TRANSER POSITION"],[1121,0,"CONFIRM ROTATION"]]],
+1416:["INTERSECTION PROBING",[[1100,50,"1ST POINT REF AXIS"],[1101,10,"1ST POINT MINOR AXIS"],[1102,-5,"1ST POINT TOOL AXIS"],["S400","\"0\"","TOLERANCE"],[1130,45,"NOMINAL ANGLE, 1ST LINE"],[1131,1,"PROBE DIRECTION, 1ST LINE"],[1132,10,"FIRST DISTANCE, 1ST LINE"],[1133,25,"SECOND DISTANCE, 1ST LINE"],["S401","\"0\"","TOLERANZ 2"],[1134,135,"NOMINAL ANGLE, 2ND LINE"],[1135,-1,"PROBE DIRECTION, 2ND LINE"],[1136,10,"FIRST DISTANCE, 2ND LINE"],[1137,25,"SECOND DISTANCE, 2ND LINE"],[1139,3,"OBJECT PLANE"],[320,0,"SET-UP CLEARANCE"],[260,100,"CLEARANCE HEIGHT"],[1125,2,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1126,0,"ALIGN ROTARY AXIS"],[1120,0,"TRANSER POSITION"],[1121,0,"CONFIRM ROTATION"]]],
+1420:["PROBING IN PLANE",[[1100,0,"1ST POINT REF AXIS"],[1101,0,"1ST POINT MINOR AXIS"],[1102,0,"1ST POINT TOOL AXIS"],[1103,0,"2ND POINT REF AXIS"],[1104,0,"2ND POINT MINOR AXIS"],[1105,0,"2ND POINT TOOL AXIS"],[1106,0,"3RD POINT REF AXIS"],[1107,0,"3RD POINT MINOR AXIS"],[1108,0,"3RD POINT TOOL AXIS"],[372,1,"PROBING DIRECTION"],[320,0,"SET-UP CLEARANCE"],[260,100,"CLEARANCE HEIGHT"],[1125,2,"CLEAR. HEIGHT MODE"],[309,0,"ERROR REACTION"],[1126,0,"ALIGN ROTARY AXIS"],[1120,0,"TRANSER POSITION"],[1121,0,"CONFIRM ROTATION"]]]
+};
+const QSK={"438":"\u010c\u00edslo n\u00e1stroja predhrubovania (\u22121 = posledn\u00fd pou\u017eit\u00fd n\u00e1stroj, 0 = bez predhrubovania)","446":"Akceptovan\u00fd zvy\u0161kov\u00fd materi\u00e1l v mm (pod touto hr\u00fabkou sa u\u017e neobr\u00e1ba)","447":"Max. vzdialenos\u0165 na spojenie \u00fasekov bez odskoku","448":"Pred\u013a\u017eenie dr\u00e1hy na za\u010diatku a konci \u00faseku kont\u00fary","373":"Posuv pri n\u00e1jazde po vypr\u00e1zdnen\u00ed triesky (0 = FMAX)","S501":"Text, ktor\u00fd sa prevedie na k\u00f3d DataMatrix (v \u00favodzovk\u00e1ch; % zadajte ako %%)","458":"\u010co ud\u00e1va Q459: 1 = vzdialenos\u0165 buniek, 2 = ve\u013ekos\u0165 cel\u00e9ho k\u00f3du","459":"Vzdialenos\u0165 stredov 1. a 2. bunky (Q458=1) alebo 1. a poslednej bunky (Q458=2)","1100":"Menovit\u00e1 poloha 1. bodu v hlavnej osi (X)","1101":"Menovit\u00e1 poloha 1. bodu vo ved\u013eaj\u0161ej osi (Y)","1102":"Menovit\u00e1 poloha 1. bodu v osi n\u00e1stroja (Z)","1103":"Menovit\u00e1 poloha 2. bodu v hlavnej osi (X)","1104":"Menovit\u00e1 poloha 2. bodu vo ved\u013eaj\u0161ej osi (Y)","1105":"Menovit\u00e1 poloha 2. bodu v osi n\u00e1stroja (Z)","1106":"Menovit\u00e1 poloha 3. bodu v hlavnej osi (X)","1107":"Menovit\u00e1 poloha 3. bodu vo ved\u013eaj\u0161ej osi (Y)","1108":"Menovit\u00e1 poloha 3. bodu v osi n\u00e1stroja (Z)","372":"Smer sn\u00edmania: os a znamienko (\u22123\u2026+3; 1 = X, 2 = Y, 3 = Z)","1125":"Bezpe\u010dn\u00e1 v\u00fd\u0161ka: \u22121 nie, 0 pred/po cykle, 1 pred/po objekte, 2 pred/po ka\u017edom bode","309":"Reakcia na prekro\u010denie tolerancie: 0 pokra\u010dova\u0165, 1 preru\u0161i\u0165, 2 preru\u0161i\u0165 len pri zm\u00e4tku","1120":"Korekcia vz\u0165a\u017en\u00e9ho bodu pod\u013ea bodu: 0 nie, 1 = 1. bod, 2 = 2. bod, 3 = 3. bod \u2026","1116":"Menovit\u00fd priemer 1. diery/\u010dapu","1117":"Menovit\u00fd priemer 2. diery/\u010dapu","1115":"Typ geometrie: 0 diera/diera, 1 \u010dap/\u010dap, 2 diera/\u010dap, 3 \u010dap/diera","1119":"Uhlov\u00e1 d\u013a\u017eka obl\u00faka, na ktorom s\u00fa rozlo\u017een\u00e9 body sn\u00edmania","1113":"Menovit\u00e1 \u0161\u00edrka dr\u00e1\u017eky alebo v\u00fdstupku","1114":"Nato\u010denie dr\u00e1\u017eky/v\u00fdstupku","1126":"Naklopenie rota\u010dn\u00fdch os\u00ed: 0 ponecha\u0165, 1 MOVE, 2 TURN","1121":"Prevzia\u0165 zisten\u00e9 nato\u010denie ako z\u00e1kladn\u00e9 nato\u010denie: 0 nie, 1 \u00e1no","S400":"Tolerancia (napr. \"+0.1-0.1\"; \"0\" = bez kontroly)","S401":"Tolerancia 2. priamky","1130":"Menovit\u00fd uhol 1. priamky (hrany)","1131":"Smer sn\u00edmania 1. priamky: +1 / \u22121 (oto\u010denie o \u00b190\u00b0 k hrane)","1132":"Vzdialenos\u0165 1. bodu sn\u00edmania na 1. priamke","1133":"Vzdialenos\u0165 2. bodu sn\u00edmania na 1. priamke","1134":"Menovit\u00fd uhol 2. priamky","1135":"Smer sn\u00edmania 2. priamky: +1 / \u22121","1136":"Vzdialenos\u0165 1. bodu na 2. priamke","1137":"Vzdialenos\u0165 2. bodu na 2. priamke","1139":"Rovina objektu: 1 = YZ, 2 = ZX, 3 = XY"};
+const MANG={224:'pat',276:'sl',1400:'probe',1401:'probe',1402:'probe',1404:'probe',1410:'probe',1411:'probe',1412:'probe',1416:'probe',1420:'probe'};
+for(const n in MAN){const[name,qs]=MAN[n];const c=CY[n]||(CY[n]={g:MANG[n]||'special'});c.n=name;c.q=qs.map(x=>x[0]);c.c={};
+  for(const[k,d,cm]of qs){if(!QD[k])QD[k]=[cm,QSK[k]||'',d];else if(QD[k][0].toUpperCase()!==cm.toUpperCase())c.c[k]=cm}}
+QD.S501[2]='"TNC 640"';
 const OLD={7:'DATUM SHIFT',8:'MIRROR IMAGE',9:'DWELL TIME',10:'ROTATION',11:'SCALING',12:'PGM CALL',13:'ORIENTATION',14:'CONTOUR',19:'WORKING PLANE',26:'AXIS-SPECIFIC SCALING',32:'TOLERANCE'};
 const qKey=q=>String(q);
 const qDef=(c,q)=>(CY[c]&&CY[c].d&&CY[c].d[q]!==undefined)?CY[c].d[q]:(QD[q]?QD[q][2]:0);
@@ -547,6 +612,13 @@ function parse(block){
     for(const ln of lines.slice(1)){const l=ln.replace(/~\s*$/,'').trim();if(!l)continue;
       const k=/^Q(S?\d+)\s*=\s*("[^"]*"|[^;]*?)\s*(?:;(.*))?$/i.exec(l);if(k){q[k[1].toUpperCase()]=k[2].trim();qc[k[1].toUpperCase()]=(k[3]||'').trim()}else bad.push(l)}
     return Object.assign(N,{t:'cycdef',probe:m[1]==='TCH PROBE',n:+m[2],name:m[3],q,qc,bad})}
+  if(/^PATTERN DEF\b/.test(u)){
+    const body=(u.replace(/^PATTERN DEF/,'')+' '+lines.slice(1).map(l=>l.replace(/~\s*$/,'')).join(' ')).toUpperCase();const items=[];const bad=[];
+    const re=/(POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)(\d)\s*\(([^)]*)\)/g;let k,rest=body;
+    while((k=re.exec(body))){const a={};for(const t of k[3].trim().split(/\s+/).filter(Boolean)){const z=/^(I?)(NUMX|NUMY|NUM|ROTX|ROTY|ROT|START|STEP|DX|DY|X|Y|Z|D)([+-]?(?:[\d.]+|Q\d+))$/.exec(t);if(z)a[z[2]]={inc:!!z[1],v:z[3]};else bad.push(t)}
+      items.push({k:k[1],nr:+k[2],a});rest=rest.replace(k[0],'')}
+    if(rest.trim())bad.push(rest.trim());
+    return Object.assign(N,{t:'patdef',items,bad})}
   if((m=/^CYCL CALL\s+PAT\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccallpat'},tokPath(m[1]));
   if((m=/^CYCL CALL\s+POS\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccallpos'},tokPath(m[1]));
   if((m=/^CYCL CALL\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccall'},tokPath(m[1]));
@@ -563,6 +635,54 @@ function parse(block){
 }
 
 /* ---------- import / export ---------- */
+/* ---- DataMatrix ECC200 (štvorcové symboly 10×10 … 104×104, ASCII kódovanie) ---- */
+const DM_SIZES=[[10,8,1,3,5,1],[12,10,1,5,7,1],[14,12,1,8,10,1],[16,14,1,12,12,1],[18,16,1,18,14,1],[20,18,1,22,18,1],[22,20,1,30,20,1],[24,22,1,36,24,1],[26,24,1,44,28,1],
+  [32,14,2,62,36,1],[36,16,2,86,42,1],[40,18,2,114,48,1],[44,20,2,144,56,1],[48,22,2,174,68,1],[52,24,2,204,84,2],[64,14,4,280,112,2],[72,16,4,368,144,4],[80,18,4,456,192,4],[88,20,4,576,224,4],[96,22,4,696,272,4],[104,24,4,816,336,6]];
+function dmEncode(text){
+  const cw=[];const b=[...text].map(ch=>ch.charCodeAt(0));
+  for(let i=0;i<b.length;i++){const c=b[i];
+    if(c>=48&&c<=57&&i+1<b.length&&b[i+1]>=48&&b[i+1]<=57){cw.push(130+(c-48)*10+(b[i+1]-48));i++}
+    else if(c<128)cw.push(c+1);else if(c<256){cw.push(235,c-127)}else cw.push(64)}
+  const sz=DM_SIZES.find(z=>z[3]>=cw.length);if(!sz)return null;const[N,dr,reg,nd,ne,nb]=sz;
+  if(cw.length<nd)cw.push(129);while(cw.length<nd){const p=cw.length+1;let v=129+((149*p)%253)+1;if(v>254)v-=254;cw.push(v)}
+  // Reed-Solomon GF(256), polynóm 301
+  const EX=new Array(512),LG=new Array(256);let x=1;for(let i=0;i<255;i++){EX[i]=x;LG[x]=i;x<<=1;if(x&256)x^=301}for(let i=255;i<512;i++)EX[i]=EX[i-255];
+  const mul=(a,c)=>a&&c?EX[LG[a]+LG[c]]:0;const nec=ne/nb;
+  let g=[1];for(let i=1;i<=nec;i++){const ng=new Array(g.length+1).fill(0);for(let j=0;j<g.length;j++){ng[j]^=g[j];ng[j+1]^=mul(g[j],EX[i])}g=ng}
+  const all=cw.slice();for(let i=0;i<ne;i++)all.push(0);
+  for(let bk=0;bk<nb;bk++){const d=[];for(let i=bk;i<nd;i+=nb)d.push(cw[i]);const r=new Array(nec).fill(0);
+    for(const v of d){const f=v^r[0];r.shift();r.push(0);for(let j=0;j<nec;j++)r[j]^=mul(g[j+1],f)}
+    for(let j=0;j<nec;j++)all[nd+bk+j*nb]=r[j]}
+  // umiestnenie (ISO/IEC 16022, príloha F)
+  const nr=dr*reg,nc=nr;const M=new Int8Array(nr*nc).fill(-1);
+  const mod=(r,c,ch,bit)=>{if(r<0){r+=nr;c+=4-((nr+4)%8)}if(c<0){c+=nc;r+=4-((nc+4)%8)}M[r*nc+c]=(all[ch]>>(8-bit))&1};
+  const utah=(r,c,ch)=>{mod(r-2,c-2,ch,1);mod(r-2,c-1,ch,2);mod(r-1,c-2,ch,3);mod(r-1,c-1,ch,4);mod(r-1,c,ch,5);mod(r,c-2,ch,6);mod(r,c-1,ch,7);mod(r,c,ch,8)};
+  const crn=(ch,L)=>L.forEach((rc,k)=>mod(rc[0],rc[1],ch,k+1));
+  let ch=0,row=4,col=0;
+  do{if(row===nr&&col===0)crn(ch++,[[nr-1,0],[nr-1,1],[nr-1,2],[0,nc-2],[0,nc-1],[1,nc-1],[2,nc-1],[3,nc-1]]);
+    if(row===nr-2&&col===0&&nc%4)crn(ch++,[[nr-3,0],[nr-2,0],[nr-1,0],[0,nc-4],[0,nc-3],[0,nc-2],[0,nc-1],[1,nc-1]]);
+    if(row===nr-2&&col===0&&nc%8===4)crn(ch++,[[nr-3,0],[nr-2,0],[nr-1,0],[0,nc-2],[0,nc-1],[1,nc-1],[2,nc-1],[3,nc-1]]);
+    if(row===nr+4&&col===2&&!(nc%8))crn(ch++,[[nr-1,0],[nr-1,nc-1],[0,nc-3],[0,nc-2],[0,nc-1],[1,nc-3],[1,nc-2],[1,nc-1]]);
+    do{if(row<nr&&col>=0&&M[row*nc+col]<0)utah(row,col,ch++);row-=2;col+=2}while(row>=0&&col<nc);row+=1;col+=3;
+    do{if(row>=0&&col<nc&&M[row*nc+col]<0)utah(row,col,ch++);row+=2;col-=2}while(row<nr&&col>=0);row+=3;col+=1}while(row<nr||col<nc);
+  if(M[nr*nc-1]<0){M[nr*nc-1]=M[nr*nc-nc-2]=1;M[nr*nc-2]=M[nr*nc-nc-1]=0}
+  // symbol s vodiacimi vzormi; r=0 je horný riadok
+  const S=new Uint8Array(N*N);const rs=dr+2;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){const rr=r%rs,cc=c%rs;let v;
+    if(cc===0||rr===rs-1)v=1;else if(rr===0)v=cc%2===0?1:0;else if(cc===rs-1)v=rr%2;else v=M[((r/rs|0)*dr+rr-1)*nc+(c/rs|0)*dr+cc-1];S[r*N+c]=v}
+  return{n:N,m:S,cw:all}}
+/* body vzoru PATTERN DEF v programových súradniciach: [{x,y,z}] */
+function patPoints(items,Q){const pts=[];const g=(a,k,d)=>a[k]?val(sv(a[k].v),Q):d;const rad=Math.PI/180;let last=null;
+  for(const it of items){const a=it.a;
+    if(it.k==='POS'){let x=g(a,'X',0),y=g(a,'Y',0),z=g(a,'Z',0);if(last){if(a.X&&a.X.inc)x+=last.x;if(a.Y&&a.Y.inc)y+=last.y;if(a.Z&&a.Z.inc)z+=last.z}if(!a.X&&last)x=last.x;if(!a.Y&&last)y=last.y;last={x,y,z};pts.push(last)}
+    else if(it.k==='ROW'){const x0=g(a,'X',0),y0=g(a,'Y',0),d=g(a,'D',0),n=Math.round(g(a,'NUM',1)),r=g(a,'ROT',0)*rad,z=g(a,'Z',0);for(let k=0;k<n;k++)pts.push({x:x0+k*d*Math.cos(r),y:y0+k*d*Math.sin(r),z})}
+    else if(it.k==='PAT'||it.k==='FRAME'){const x0=g(a,'X',0),y0=g(a,'Y',0),dx=g(a,'DX',0),dy=g(a,'DY',0),nx=Math.round(g(a,'NUMX',1)),ny=Math.round(g(a,'NUMY',1)),r=g(a,'ROT',0),z=g(a,'Z',0);
+      const a1=(r+g(a,'ROTX',0))*rad,a2=(r+g(a,'ROTY',0))*rad;
+      for(let j=0;j<ny;j++)for(let k0=0;k0<nx;k0++){const k=j%2?nx-1-k0:k0;if(it.k==='FRAME'&&j>0&&j<ny-1&&k>0&&k<nx-1)continue;
+        pts.push({x:x0+k*dx*Math.cos(a1)-j*dy*Math.sin(a2),y:y0+k*dx*Math.sin(a1)+j*dy*Math.cos(a2),z})}}
+    else{const cx=g(a,'X',0),cy=g(a,'Y',0),R=g(a,'D',0)/2,n=Math.round(g(a,'NUM',1)),st=g(a,'START',0),z=g(a,'Z',0);const step=it.k==='CIRC'?360/Math.max(1,n):g(a,'STEP',0);
+      for(let k=0;k<n;k++){const an=(st+k*step)*rad;pts.push({x:cx+R*Math.cos(an),y:cy+R*Math.sin(an),z})}}}
+  return pts}
 function importText(txt){
   const out=[];let cont=false,inCyc=false;
   for(let raw of txt.replace(/\r/g,'').split('\n')){
@@ -688,7 +808,7 @@ function simulate(blocks,toolTable,opt){
     if(n.t==='call'&&n.lbl!=='0'&&labels[n.lbl]===undefined)E(i,'CALL LBL '+n.lbl+': návestie neexistuje');
     if(n.t==='cycdef'&&!CY[n.n])W(i,(n.probe?'Snímací cyklus ':'Cyklus ')+n.n+' aplikácia nepozná – kontroluje sa len syntax');
     if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')!==!!n.probe)E(i,n.probe?'Cyklus '+n.n+' sa zapisuje ako CYCL DEF':'Cyklus '+n.n+' je snímací – zapisuje sa ako TCH PROBE');
-    if(n.t==='cycdef'&&CY[n.n]){const miss=CY[n.n].q.filter(q=>n.q[qKey(q)]===undefined);if(miss.length)E(i,'Chýbajú parametre: Q'+miss.join(', Q'));
+    if(n.t==='cycdef'&&CY[n.n]){const L=CY[n.n].q,miss=L.filter(q=>n.q[qKey(q)]===undefined);if(miss.length){const lastHave=Math.max(-1,...L.map((q,k)=>n.q[qKey(q)]!==undefined?k:-1));const tail=miss.every(q=>L.indexOf(q)>lastHave);if(tail)W(i,'Chýbajú parametre Q'+miss.join(', Q')+' – pridané v novších verziách softvéru TNC (34059x-17). Na staršom stroji v poriadku, inak ich doplňte (Upraviť → OK).');else E(i,'Chýbajú parametre: Q'+miss.join(', Q'))}
       const ex=Object.keys(n.q).filter(q=>!CY[n.n].q.map(qKey).includes(q));if(ex.length)W(i,'Parametre navyše pre tento cyklus: Q'+ex.join(', Q'));
       if(n.bad.length)E(i,'Chybný riadok parametra: '+n.bad[0])}
     if(n.t==='begin'&&i>0)E(i,'BEGIN PGM môže byť len na začiatku');
@@ -909,10 +1029,10 @@ function simulate(blocks,toolTable,opt){
     for(let j=a+1;j<nodes.length;j++){if(nodes[j].t==='lbl'||nodes[j].t==='end')break;bl.push(j)}
     const first=bl.find(j=>nodes[j].t==='path'&&nodes[j].kw==='L');if(first===undefined){E(i,'Kontúra LBL '+lbl+' nezačína blokom L');return null}
     const fn=nodes[first];const rc=fn.rc||'R0';
-    const pos='L '+['X','Y'].map(ax=>fn.c[ax]?(fn.c[ax].inc?'I':'')+ax+fn.c[ax].v:'').filter(Boolean).join(' ')+' Z+0 R0 F1000';
+    const pos='L '+['X','Y'].map(ax=>fn.c[ax]?(fn.c[ax].inc?'I':'')+ax+fn.c[ax].v:'').filter(Boolean).join(' ')+' Z'+(fn.c.Z&&!fn.c.Z.inc?fn.c.Z.v:'+0')+' R0 F1000';
     const sub=['BEGIN PGM SLC MM',pos,...bl.filter(j=>j!==first).map(j=>blocks[j].replace(/\bR[LR]\b/g,'R0')),'END PGM SLC MM'];
     let r;try{r=simulate(sub,toolTable,{Q,sub:1})}catch(e){return null}
-    const els=r.moves.filter(m=>m.i>=2&&m.k!=='r').map(m=>({pts:m.pts.map(p=>[p[0],p[1],0]),arc:m.arc}));
+    const els=r.moves.filter(m=>m.i>=2&&m.k!=='r').map(m=>({pts:m.pts.map(p=>[p[0],p[1],0]),zz:m.pts.map(p=>p[2]),arc:m.arc}));
     if(!els.length){E(i,'Kontúra LBL '+lbl+' je prázdna');return null}
     let A=0;for(const e of els)for(let k=1;k<e.pts.length;k++){const p=e.pts[k-1],q2=e.pts[k];A+=p[0]*q2[1]-q2[0]*p[1]}
     const s0=els[0].pts[0],e0=els[els.length-1].pts.slice(-1)[0];
@@ -926,16 +1046,26 @@ function simulate(blocks,toolTable,opt){
     const q=k=>qv(cyc,k);
     const d20=S.sl20?(k=>qv(S.sl20,k)):null;
     if(!S.sl14){E(i,'SL cyklus '+n+' bez CYCL DEF 14 (CONTOUR)');return true}
-    if(n!==25&&n!==275&&!d20){E(i,'SL cyklus '+n+' vyžaduje CYCL DEF 20 CONTOUR DATA');return true}
+    if(n!==25&&n!==275&&n!==276&&!d20){E(i,'SL cyklus '+n+' vyžaduje CYCL DEF 20 CONTOUR DATA');return true}
     if(n===21){W(i,'Predvŕtanie (21) sa v simulácii nekreslí');return true}
     const C=S.sl14.map(l=>getContour(l,i)).filter(Boolean);if(!C.length)return true;
     let top,bot,step,clrZ,allow;
-    if(n===25){top=q(5);bot=q(5)+q(1);step=q(10);clrZ=q(7);allow=q(3)}
+    if(n===25||n===276){top=q(5);bot=q(5)+q(1);step=q(10);clrZ=q(7);allow=q(3)}
     else if(n===275){top=q(203);bot=q(203)+q(201);step=q(202);clrZ=q(203)+q(204);allow=q(368)}
     else{top=d20(5);bot=d20(5)+d20(1);step=n===23?Math.abs(d20(1)):q(10);clrZ=d20(7);allow=n===24?q(14):d20(3)}
     if(bot>top)W(i,'Hĺbka frézovania je kladná');
     const zs=n===23?[bot]:levels(top,bot,step);
     const go=(p)=>{add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ],[p[0],p[1],clrZ],[p[0],p[1],p[2]]]);add('c',p);const e=p[p.length-1];S.P={x:e[0],y:e[1],z:e[2]}};
+    if(n===276){const c=C[0];const sd=c.rc==='RL'?1:c.rc==='RR'?-1:0;
+      const zz=[].concat(...c.els.map(e=>e.zz||[]));const has3=zz.some(z=>Math.abs(z-zz[0])>1e-6);
+      if(!has3){W(i,'Cyklus 276: kontúra nemá súradnice Z – obrába sa ako cyklus 25')}
+      // dráha v XY, výška Z z najbližšieho bodu kontúry (posunutá o zostávajúci prísuv)
+      const segs=[];c.els.forEach(e=>{for(let k=1;k<e.pts.length;k++)segs.push([e.pts[k-1],e.pts[k],(e.zz||[])[k-1]||0,(e.zz||[])[k]||0])});
+      const zAt=(x,y)=>{let bd=Infinity,bz=0;for(const[a,b,za,zb]of segs){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((x-a[0])*dx+(y-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);if(d<bd){bd=d;bz=za+(zb-za)*t}}return bz};
+      const offs=q(1)===0?[0]:levels(0,q(1),q(10)).map(z=>z-q(1));
+      for(const o of offs){const r=offsetChain(atZ(c.els,0),sd*(R+allow),c.closed&&sd!==0);const pp=loopPts(r.out).map(p=>[p[0],p[1],(has3?zAt(p[0],p[1]):top+q(1))+(has3?o:0)]);
+        go(has3?pp:pp.map(p=>[p[0],p[1],top+q(1)+o]));r.bad.forEach(()=>W(i,'Kontúrový ťah: nástroj je príliš veľký pre niektorý prvok'))}
+      add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ]]);S.P.z=clrZ;return true}
     if(n===25||n===275){const c=C[0];const sd=c.rc==='RL'?1:c.rc==='RR'?-1:0;
       for(const z of zs){const r=offsetChain(atZ(c.els,z),sd*(R+allow),c.closed&&sd!==0);go(loopPts(r.out));r.bad.forEach(()=>W(i,'Kontúrový ťah: nástroj je príliš veľký pre niektorý prvok'))}}
     else{
@@ -970,13 +1100,20 @@ function simulate(blocks,toolTable,opt){
   function patternCall(n,i){
     const c={n:n.n,q:n.q};const q=k=>qv(c,k);
     if(!S.cyc){E(i,'Vzor '+n.n+': najprv definujte obrábací cyklus (napr. 200)');return}
-    if(!allKnown()){W(i,'Poloha pred vzorom nie je známa');S.known={x:true,y:true,z:true}}
+    const unk=!allKnown();if(unk)S.known={x:true,y:true,z:true};
     const pts=[];
     if(n.n===220){const cx=q(216),cy=q(217),r=q(244)/2,a0=q(245),a1=q(246),num=Math.max(1,Math.round(q(241)));let st=q(247);
       if(!st){const span=a1-a0;st=Math.abs(span)>=360-1e-9?span/num:(num>1?span/(num-1):0)}
       for(let k=0;k<num;k++){const a=(a0+st*k)*Math.PI/180;pts.push([cx+r*Math.cos(a),cy+r*Math.sin(a)])}}
+    else if(n.n===224){let txt=String(n.q.S501||'').replace(/^"|"$/g,'');if(/%(?!%)/.test(txt))W(i,'DataMatrix: premenné %… (dátum, čas, počítadlo) sa v simulácii nahrádzajú ukážkovým textom');
+      txt=txt.replace(/%time\d\d/g,'01.01.2026').replace(/%%/g,'%');if(!txt){E(i,'Cyklus 224: prázdny text QS501');return}
+      const dm=dmEncode(txt);if(!dm){E(i,'Cyklus 224: text je pre simuláciu príliš dlhý');return}
+      const cell=q(458)===2?q(459)/Math.max(1,dm.n-1):q(459);const x0=q(225),y0=q(226),a=q(224)*Math.PI/180;
+      for(let r=0;r<dm.n;r++)for(let c=0;c<dm.n;c++)if(dm.m[r*dm.n+c]){const ux=c*cell,uy=(dm.n-1-r)*cell;pts.push([x0+ux*Math.cos(a)-uy*Math.sin(a),y0+ux*Math.sin(a)+uy*Math.cos(a)])}
+      S.dm={i,n:dm.n,cell,pts:pts.length}}
     else{const x0=q(225),y0=q(226),dx=q(237),dy=q(238),nc=Math.max(1,Math.round(q(242))),nr=Math.max(1,Math.round(q(243))),a=q(224)*Math.PI/180;
       for(let r=0;r<nr;r++)for(let k=0;k<nc;k++){const kk=r%2?nc-1-k:k;const ux=kk*dx,uy=r*dy;pts.push([x0+ux*Math.cos(a)-uy*Math.sin(a),y0+ux*Math.sin(a)+uy*Math.cos(a)])}}
+    if(unk&&pts.length)S.P={x:pts[0][0],y:pts[0][1],z:Math.max(isFinite(S.P.z)?S.P.z:0,q(203)+Math.max(q(200),q(204)))};
     S.cyc.called=true;const ovr={200:q(200),203:q(203),204:q(204)};
     const zSafe=q(203)+(q(301)?Math.max(q(204),q(200)):q(200));
     pts.forEach((pt,k)=>{
@@ -1086,7 +1223,19 @@ function simulate(blocks,toolTable,opt){
         if(n.t==='ccallpos'){const t=target(n,i);const z=S.P.z;lineTo({x:t.x,y:t.y,z:Math.max(z,t.z)},i,'r');callCycle(i,{x:t.x,y:t.y,z:t.z})}
         else callCycle(i);
         if(mfun(n,i,false)==='end')ended=true;break}
-      case 'ccallpat':W(i,'CYCL CALL PAT (PATTERN DEF) sa v simulácii neznázorňuje');break;
+      case 'patdef':{n.bad.forEach(b=>E(i,'PATTERN DEF: neznámy údaj „'+b+'“'));if(!n.items.length)E(i,'PATTERN DEF bez definície vzoru');
+        const P0=patPoints(n.items,Q);S.pat=P0;S.patI=i;break}
+      case 'ccallpat':{mfun(n,i,true);
+        if(!S.pat){E(i,'CYCL CALL PAT bez PATTERN DEF');break}
+        if(!S.cyc){E(i,'CYCL CALL PAT bez definície CYCL DEF');break}
+        if(S.rc!=='R0')E(i,'Cyklus sa volá s aktívnou korekciou '+S.rc+' – musí byť R0');
+        if(!S.spindle)W(i,'Cyklus sa volá s vypnutým vretenom');
+        if(!allKnown()){S.known={x:true,y:true,z:true};S.P={x:S.pat[0]?S.pat[0].x:0,y:S.pat[0]?S.pat[0].y:0,z:isFinite(S.P.z)?S.P.z:50}}
+        S.cyc.called=true;const cq=k=>qv(S.cyc,k);const has203=CY[S.cyc.n]&&CY[S.cyc.n].q.includes(203);
+        S.pat.forEach((pt,k)=>{const top=(has203?cq(203):0)+pt.z;const ovr={203:top};const clr=top+Math.max(cq(200)||0,cq(204)||0);
+          const z=Math.max(S.P.z,clr);push('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,z],[pt.x,pt.y,z]],i);S.P={x:pt.x,y:pt.y,z};
+          if(!runCycle(S.cyc,pt.x,pt.y,i,ovr)&&k===0)W(i,'Cyklus '+S.cyc.n+' sa v simulácii neznázorňuje');S.P.z=Math.max(S.P.z,clr)});
+        if(mfun(n,i,false)==='end')ended=true;break}
       case 'lbl':{if(n.lbl==='0'){if(stack.length){next=stack.pop()}else{/* koniec podprogramu bez volania */}}break}
       case 'call':{
         if(n.lbl==='0')break;const tgt=labels[n.lbl];if(tgt===undefined)break;
@@ -1161,7 +1310,7 @@ function hmStamp(hm,a,b,R,R2){if(!(R>0)||Math.min(a[2],b[2])>=hm.top-1e-6)return
       if(z===Infinity)continue}
     if(z<bot)z=bot;const k=j*nx1+i;if(z<Z[k]){Z[k]=z;hit=true}}}
   return hit?[i0,i1,j0,j1]:null}
-if(typeof module!=='undefined')module.exports={hmStamp,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};
+if(typeof module!=='undefined')module.exports={hmStamp,dmEncode,patPoints,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
@@ -1388,11 +1537,11 @@ const GROUPS=[
  {n:'Závity',k:[[206,'závit s hlavou'],[207,'závit GS'],[209,'závit s lámaním'],[262,'frézovanie závitu'],[263,'závit + zahĺbenie'],[264,'vŕtanie + závit'],[265,'helix. vŕtanie + závit'],[267,'vonkajší závit'],CC_]},
  {n:'Kapsy a čapy',k:[[251,'pravouhlá kapsa'],[252,'kruhová kapsa'],[253,'drážka'],[254,'kruhová drážka'],[256,'pravouhlý čap'],[257,'kruhový čap'],[258,'mnohouholník'],CC_]},
  {n:'Plochy',k:[[233,'frézovanie čela'],[232,'frézovanie čela (starší)'],[230,'riadkovanie'],CC_]},
- {n:'SL kontúry',k:[[14,'kontúra (LBL)'],[20,'údaje kontúry'],[21,'predvŕtanie'],[22,'hrubovanie'],[23,'dokončenie dna'],[24,'dokončenie steny'],[25,'kontúrový ťah'],[270,'údaje ťahu'],[275,'trochoidálna drážka'],CC_]},
- {n:'Vzory',k:[[220,'vzor na kružnici'],[221,'vzor v riadkoch']]},
+ {n:'SL kontúry',k:[[14,'kontúra (LBL)'],[20,'údaje kontúry'],[21,'predvŕtanie'],[22,'hrubovanie'],[23,'dokončenie dna'],[24,'dokončenie steny'],[25,'kontúrový ťah'],[276,'3D kontúrový ťah'],[270,'údaje ťahu'],[275,'trochoidálna drážka'],CC_]},
+ {n:'Vzory',k:[['PATTERN DEF','vzor bodov','patdef'],['CALL PAT','volanie na vzore','ccallpat'],[220,'vzor na kružnici'],[221,'vzor v riadkoch'],[224,'kód DataMatrix']]},
  {n:'Transformácie',k:[[7,'nulový bod'],[8,'zrkadlenie'],[10,'rotácia'],[11,'mierka'],[26,'mierka osí'],['TRANS','TRANS DATUM','trans'],[247,'vzťažný bod'],[19,'rovina (starší)'],['PLANE','naklopenie','plane']]},
  {n:'Špeciálne',k:[[9,'čas zotrvania'],[12,'PGM CALL'],[13,'orientácia vretena'],[32,'tolerancia'],[225,'gravírovanie']]},
- {n:'Snímanie',k:[[400,'základné natočenie'],[410,'stred obdĺžnika vnútri'],[411,'stred obdĺžnika vonku'],[412,'stred diery'],[413,'stred čapu'],[417,'vzťažný bod v Z']]},
+ {n:'Snímanie',k:[[400,'základné natočenie'],[410,'stred obdĺžnika vnútri'],[411,'stred obdĺžnika vonku'],[412,'stred diery'],[413,'stred čapu'],[417,'vzťažný bod v Z'],[1400,'snímanie polohy'],[1401,'snímanie kruhu'],[1402,'snímanie gule'],[1404,'drážka / výstupok'],[1410,'snímanie hrany'],[1411,'dva kruhy'],[1412,'šikmá hrana'],[1416,'priesečník hrán'],[1420,'snímanie roviny']]},
  {n:'Program',k:[['LBL','návestie','lbl'],['CALL LBL','podprogram / opak.','call'],['Q =','Q-parameter','qset'],['FN 9–12','podmienený skok','fnj'],[';','komentár','cmt'],['*','nadpis sekcie','head'],['…','ľubovoľný blok','raw']]},
  {n:'Šablóny',k:[['Štart','nástroj + M3','gStart'],['Obdĺžnik','kontúra','gRect'],['Kruh','kontúra','gCirc'],['Koniec','odjazd + M30','gEnd']]}
 ];
@@ -1492,8 +1641,8 @@ function toolSpec(){return{t:'TOOL CALL – vyvolanie nástroja',help:'Číslo a
   b:v=>{const t=String(v.T||'').trim();if(!t)return null;const tt=/^\d+$/.test(t)||/^QS?\d+$/i.test(t)||/^".*"$/.test(t)?t:'"'+t+'"';
     const r=['TOOL CALL',tt,v.ax||'Z'];if(v.S)r.push('S'+String(v.S).replace(/^\+/,''));if(v.F)r.push('F'+String(v.F).replace(/^\+/,''));if(v.DL&&+v.DL!==0)r.push('DL'+sv(v.DL));if(v.DR&&+v.DR!==0)r.push('DR'+sv(v.DR));return[r.join(' ')]}}}
 function tcallVals(n){return{T:n.tool,ax:n.ax||'Z',S:n.S,F:n.F,DL:n.DL?n.DL.replace(/^\+/,''):'',DR:n.DR?n.DR.replace(/^\+/,''):''}}
-const tdefSpec={t:'TOOL DEF – definícia nástroja',help:'Predvoľba nástroja (výmena nástroja vopred). Dĺžka L a polomer R sú voliteľné.',f:[T('T','Nástroj'),N('L','Dĺžka L'),N('R','Polomer R')],
-  b:v=>{const t=String(v.T||'').trim();if(!t)return null;const r=['TOOL DEF',t];if(v.L)r.push('L'+sv(v.L));if(v.R)r.push('R'+sv(v.R));return[r.join(' ')]}};
+const tdefSpec={t:'TOOL DEF – definícia nástroja',help:'Predvoľba nástroja (výmena nástroja vopred). Dĺžka L, polomer R a rádius rohu R2 sú voliteľné.',f:[T('T','Nástroj'),N('L','Dĺžka L'),N('R','Polomer R'),N('R2','Rádius rohu R2',{h:'0 = valcová, R2 = R guľová fréza'})],
+  b:v=>{const t=String(v.T||'').trim();if(!t)return null;const r=['TOOL DEF',t];if(v.L)r.push('L'+sv(v.L));if(v.R)r.push('R'+sv(v.R));if(v.R2&&+v.R2!==0)r.push('R2'+sv(v.R2));return[r.join(' ')]}};
 const blkSpec={t:'BLK FORM – polotovar',help:'Kváder polotovaru pre grafiku: MIN bod (0.1) a MAX bod (0.2). „I“ pri MAX = rozmer prírastkovo.',
   f:[SEG('ax','Os nástroja',[['Z','Z'],['Y','Y'],['X','X']]),{t:'sec',k:'s1',lab:'MIN bod'},Cf('X1','X',{inc:false}),Cf('Y1','Y'),Cf('Z1','Z'),{t:'sec',k:'s2',lab:'MAX bod'},Cf('X2','X'),Cf('Y2','Y'),Cf('Z2','Z')],
   b:v=>{const c=(a,k)=>coordTok(a,v[k])||a+'+0';return['BLK FORM 0.1 '+(v.ax||'Z')+' '+['X','Y','Z'].map(a=>c(a,a+'1').replace(/^I/,'')).join(' '),'BLK FORM 0.2 '+['X','Y','Z'].map(a=>c(a,a+'2')).join(' ')]}};
@@ -1505,7 +1654,11 @@ function cycSpec(nr){const c=CY[nr];return{t:cHead(nr),help:CHELP[nr]||'',
       if(typeof q==='string'){x=x.replace(/"/g,'');ls.push('Q'+q+'="'+x+'" ;'+qCmt(nr,q));continue}
       x=x.replace(',','.');if(x==='')x=String(qDef(nr,q));ls.push('Q'+q+'='+sv(x)+' ;'+qCmt(nr,q))}return[ls.join('\n')]},
   check:v=>{for(const q of c.q){if(typeof q==='string')continue;const x=String(v['Q'+q]||'').trim();if(x&&isNaN(val(sv(x.replace(',','.')),{})))return 'Q'+q+': neplatná hodnota'}return null}}}
-const CHELP={200:'Pred volaním: nástroj nad stredom diery (L X Y R0 FMAX), potom CYCL CALL alebo M99.',201:'Vystružovanie – zanorenie posuvom Q206, výjazd posuvom Q208.',202:'Vyvrtávanie s orientovaným zastavením vretena a odsunutím od steny (Q214, Q336). Vyžaduje stroj s orientáciou vretena.',
+const CHELP={224:'Prevedie text QS501 na kód DataMatrix a na každej tmavej bunke vykoná naposledy definovaný obrábací cyklus (napr. 200 s malou hĺbkou). Cyklus je aktívny hneď po definícii – netreba CYCL CALL. Q225/Q226 = ľavý dolný roh, začína sa ľavým horným riadkom.',
+ 276:'Ako cyklus 25, ale berie aj súradnice Z z podprogramu kontúry (3D kontúra). Pred ním CYCL DEF 14 a odporúčaný 270. Q1=0: jeden prechod po 3D kontúre.',
+ 1400:'Snímanie polohy jedného bodu v smere Q372 (±1 X, ±2 Y, ±3 Z). Snímacie cykly sa nesimulujú – kontroluje sa syntax a korekcia R0.',1401:'Snímanie stredu a priemeru diery alebo čapu (Q1115: 0 diera, 1 čap).',1402:'Snímanie stredu gule.',
+ 1404:'Snímanie stredu a šírky drážky alebo výstupku.',1410:'Snímanie dvoch bodov na hrane – natočenie obrobku. Q1121=1 ho uloží ako základné natočenie.',1411:'Snímanie dvoch kruhov (dier/čapov) – natočenie spojnice ich stredov.',
+ 1412:'Snímanie šikmej hrany pod menovitým uhlom Q1130.',1416:'Priesečník dvoch hrán (roh) – snímanie dvoch priamok.',1420:'Snímanie troch bodov roviny – natočenie roviny (napr. pre PLANE).',200:'Pred volaním: nástroj nad stredom diery (L X Y R0 FMAX), potom CYCL CALL alebo M99.',201:'Vystružovanie – zanorenie posuvom Q206, výjazd posuvom Q208.',202:'Vyvrtávanie s orientovaným zastavením vretena a odsunutím od steny (Q214, Q336). Vyžaduje stroj s orientáciou vretena.',
  203:'Vŕtanie s odoberaním prísuvu, lámaním triesky a časom zotrvania.',204:'Zahlbovanie zospodu vyvrtávacou tyčou: Q250 hrúbka materiálu, Q249 hĺbka zahĺbenia. Vyžaduje orientáciu vretena.',
  205:'Hlboké vŕtanie s predzastavením a lámaním triesky.',206:'Rezanie závitu s vyrovnávacou hlavou. Posuv = otáčky × stúpanie.',207:'Vŕtanie závitu bez vyrovnávacej hlavy (synchrónne). Otáčky v TOOL CALL, stúpanie Q239.',
  208:'Vyvŕtanie diery frézou po skrutkovici.',209:'Synchrónne rezanie závitu s lámaním triesky.',240:'Q343=1: hĺbka sa počíta z priemeru Q344 (uhol hrotu z tabuľky nástrojov).',
@@ -1561,6 +1714,24 @@ const planeSpec={t:'PLANE – naklopenie roviny',help:'Priestorové uhly SPA/SPB
   f:v=>[SEG('mode','Funkcia',[['SPATIAL','SPATIAL'],['RESET','RESET']]),...(v.mode==='RESET'?[]:[N('SPA','SPA'),N('SPB','SPB'),N('SPC','SPC')]),SEG('pos','Polohovanie',[['TURN','TURN (natočiť)'],['STAY','STAY (bez pohybu)']])],
   b:v=>v.mode==='RESET'?['PLANE RESET '+(v.pos==='TURN'?'TURN MB MAX FMAX':'STAY')]:['PLANE SPATIAL SPA'+sv(v.SPA||'0')+' SPB'+sv(v.SPB||'0')+' SPC'+sv(v.SPC||'0')+' '+(v.pos==='TURN'?'TURN MB MAX FMAX SYM- TABLE ROT':'STAY')]};
 const ccallSpec={t:'CYCL CALL – volanie cyklu',help:'Zavolá naposledy definovaný obrábací cyklus v aktuálnej polohe. Alternatíva: M99 v bloku L.',f:[MM],b:v=>[pathStr('CYCL CALL',v,['M'])]};
+const PTY=[['POS','body'],['ROW','rad'],['PAT','mriežka'],['FRAME','rámik'],['CIRC','kruh'],['PITCHCIRC','výsek']];
+const PHELP={POS:'Až 9 ľubovoľných bodov (absolútne súradnice).',ROW:'Body v jednom rade: začiatok X/Y, rozstup D, počet NUM, natočenie ROT.',PAT:'Mriežka bodov: rozstupy DX/DY, počty NUMX/NUMY; ROTX/ROTY skosia osi.',FRAME:'Ako mriežka, ale len body na obvode (rámik).',CIRC:'Body rovnomerne po celej kružnici: stred, priemer D, štartovací uhol, počet.',PITCHCIRC:'Body na kružnici s uhlovým krokom STEP.'};
+const PF={POS:[],ROW:['X','Y','D','NUM','ROT','Z'],PAT:['X','Y','DX','DY','NUMX','NUMY','ROT','ROTX','ROTY','Z'],CIRC:['X','Y','D','START','NUM','Z'],PITCHCIRC:['X','Y','D','START','STEP','NUM','Z']};PF.FRAME=PF.PAT;
+const PLAB={X:['X','začiatok / stred X'],Y:['Y','začiatok / stred Y'],D:['D','rozstup (rad) / priemer kružnice'],NUM:['NUM','počet bodov'],ROT:['ROT','natočenie celého vzoru [°]'],Z:['Z','povrch obrobku – pripočíta sa ku Q203 cyklu'],DX:['DX','rozstup v X'],DY:['DY','rozstup v Y'],NUMX:['NUMX','počet stĺpcov'],NUMY:['NUMY','počet riadkov'],ROTX:['ROTX','skosenie hlavnej osi [°]'],ROTY:['ROTY','skosenie vedľajšej osi [°]'],START:['START','uhol 1. bodu [°]'],STEP:['STEP','uhlový krok [°]']};
+const pnum=(k,x,ty)=>{x=String(x==null||x===''?'0':x).trim().replace(',','.');if(/^NUM/.test(k))return x.replace(/^\+/,'');if(k==='D'&&ty!=='ROW')return x.replace(/^\+/,'');return sv(x)};
+const patdefSpec={t:'PATTERN DEF – vzor bodov',help:'Definuje body; obrábací cyklus (napr. 200) sa na nich vykoná blokom CYCL CALL PAT. Platí len pre os nástroja Z.',
+  f:v=>{const ty=v.ty||'CIRC';const f=[SEG('ty','Typ vzoru',PTY,{h:PHELP[ty]})];
+    if(ty==='POS'){f.push(SEG('cnt','Počet bodov',[1,2,3,4,5,6,7,8,9].map(k=>[String(k),String(k)])));const c=+(v.cnt||2);for(let k=1;k<=c;k++){f.push(N('X'+k,'X'+k),N('Y'+k,'Y'+k))}f.push(N('Z','Z',{h:PLAB.Z[1]}))}
+    else PF[ty].forEach(k=>f.push(N(k,PLAB[k][0],{h:PLAB[k][1]})));return f},
+  b:v=>{const ty=v.ty||'CIRC';let it=[];
+    if(ty==='POS'){const c=+(v.cnt||2);for(let k=1;k<=c;k++)it.push('POS'+k+'( X'+pnum('X',v['X'+k])+' Y'+pnum('Y',v['Y'+k])+' Z'+pnum('Z',v.Z)+' )')}
+    else it.push(ty+'1( '+PF[ty].map(k=>k+pnum(k,v[k],ty)).join(' ')+' )');
+    return['PATTERN DEF\n'+it.join('\n')]}};
+function patVals(n){if(!n.items.length||n.bad.length)return null;const ty=n.items[0].k;if(n.items.some(x=>x.k!==ty))return null;if(ty!=='POS'&&n.items.length>1)return null;
+  if(n.items.some(x=>Object.values(x.a).some(a=>a.inc)))return null;const v={ty};const s=a=>a?String(a.v).replace(/^\+/,''):'';
+  if(ty==='POS'){if(n.items.length>9)return null;v.cnt=String(n.items.length);n.items.forEach((x,k)=>{v['X'+(k+1)]=s(x.a.X);v['Y'+(k+1)]=s(x.a.Y)});v.Z=s(n.items[0].a.Z)||'0'}
+  else PF[ty].forEach(k=>v[k]=s(n.items[0].a[k]));return v}
+const ccallPatSpec={t:'CYCL CALL PAT – volanie na vzore',help:'Vykoná naposledy definovaný obrábací cyklus na všetkých bodoch posledného PATTERN DEF. Medzi bodmi odíde na bezpečnú výšku (Q204).',f:[FD,MM],b:v=>[pathStr('CYCL CALL PAT',v,['F','M'])]};
 const ccallPosSpec={t:'CYCL CALL POS – volanie na pozícii',help:'Presun na zadanú polohu a zavolanie cyklu.',f:[Cf('X'),Cf('Y'),Cf('Z'),FD,MM],b:v=>[pathStr('CYCL CALL POS',v,['X','Y','Z','F','M'])]};
 const lblSpec={t:'LBL – návestie',help:'Začiatok podprogramu alebo časti programu. LBL 0 = koniec podprogramu.',f:[T('L','Číslo / názov')],b:v=>{const l=String(v.L||'').trim();if(!l)return null;return['LBL '+(/^\d+$/.test(l)?l:'"'+l.replace(/"/g,'')+'"')]}};
 const callSpec={t:'CALL LBL – volanie',help:'Bez REP: zavolá podprogram (končí LBL 0). S REP n: zopakuje časť programu od LBL n-krát.',f:[T('L','Návestie'),N('REP','Opakovania REP')],
@@ -1602,7 +1773,7 @@ function keyAction(k){
   if(k==='APPR'||k==='DEP'){openForm(apprSpec(k),{mode:'LCT',R:'RL'});return}
   if(k.startsWith('cyc')){const nr=+k.slice(3);if(CY[nr])openForm(cycSpec(nr),cycDefaults(nr));else openForm(oldSpec(nr),nr===11?{SCL:'1'}:{});return}
   const map={tcall:[toolSpec(),{ax:'Z'}],tdef:[tdefSpec,{}],blk:[blkSpec,{ax:'Z',X1:{v:'0'},Y1:{v:'0'},Z1:{v:'-40'},X2:{v:'100'},Y2:{v:'100'},Z2:{v:'0'}}],stop:[stopSpec,{}],
-    ccall:[ccallSpec,{}],ccallpos:[ccallPosSpec,{F:'MAX'}],trans:[transSpec,{mode:'AXIS'}],plane:[planeSpec,{mode:'SPATIAL',pos:'TURN'}],lbl:[lblSpec,{L:String(nextLbl())}],call:[callSpec,{}],
+    ccall:[ccallSpec,{}],ccallpos:[ccallPosSpec,{F:'MAX'}],patdef:[patdefSpec,{ty:'CIRC',X:'50',Y:'50',D:'60',START:'0',STEP:'30',NUM:'6',Z:'0',DX:'10',DY:'10',NUMX:'3',NUMY:'2',ROT:'0',ROTX:'0',ROTY:'0',cnt:'2',X1:'10',Y1:'10',X2:'30',Y2:'10'}],ccallpat:[ccallPatSpec,{F:'MAX'}],trans:[transSpec,{mode:'AXIS'}],plane:[planeSpec,{mode:'SPATIAL',pos:'TURN'}],lbl:[lblSpec,{L:String(nextLbl())}],call:[callSpec,{}],
     qset:[qSpec,{}],fnj:[fnSpec,{fn:'9'}],cmt:[cmtSpec,{}],head:[headSpec,{}],raw:[rawSpec,{}],
     gStart:[gStart,{ZS:'100',M:'3',S:'3000',F:'500'}],gEnd:[gEnd,{ZS:'250',M:'30'}],gRect:[gRect,{side:'out',X0:'0',Y0:'0',L:'100',W:'60',RR:'5',Z:'-5',ZS:'50',FZ:'200',F:'500'}],gCirc:[gCirc,{side:'in',CX:'50',CY:'50',D:'40',Z:'-5',ZS:'50',FZ:'150',F:'400'}]};
   const m=map[k];if(m)openForm(m[0],m[1])}
@@ -1615,12 +1786,14 @@ function editBlock(i){
   if(n.t==='path'&&PATHF[n.kw]&&!n.extra.length&&!hasOther(n)){openForm(pathSpec(n.kw),tokPathVals(n),one);return}
   if(n.t==='appr'&&AMODES[n.kw][n.mode]&&!n.extra.length){const v=tokPathVals(n);v.mode=n.mode;openForm(apprSpec(n.kw),v,one);return}
   if(n.t==='tcall'&&!n.extra.length&&!n.DR2){openForm(toolSpec(),tcallVals(n),one);return}
-  if(n.t==='tdef'){openForm(tdefSpec,{T:n.tool,L:n.L,R:n.R},one);return}
+  if(n.t==='tdef'){openForm(tdefSpec,{T:n.tool,L:n.L,R:n.R,R2:n.R2},one);return}
   if(n.t==='blk1'||n.t==='blk2'){const a=n.t==='blk1'?i:i-1;const n1=parse(b[a]||''),n2=parse(b[a+1]||'');if(n1.t==='blk1'&&n2.t==='blk2'){openForm(blkSpec,blkVals(n1,n2),{a,n:2});return}}
-  if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')===!!n.probe&&CY[n.n].q.every(q=>n.q[qKey(q)]!==undefined)&&Object.keys(n.q).every(q=>CY[n.n].q.map(qKey).includes(q))){openForm(cycSpec(n.n),cycVals(n),one);return}
+  if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')===!!n.probe&&Object.keys(n.q).every(q=>CY[n.n].q.map(qKey).includes(q))){openForm(cycSpec(n.n),cycVals(n),one);return}
   if(n.t==='oldcyc'&&OLD[n.n]){const g=oldGroup(i);if(g){openForm(oldSpec(g.nr),oldVals(g),{a:g.a,n:g.n});return}}
   if(n.t==='ccall'&&!n.extra.length){openForm(ccallSpec,tokPathVals(n),one);return}
   if(n.t==='ccallpos'&&!n.extra.length){openForm(ccallPosSpec,tokPathVals(n),one);return}
+  if(n.t==='ccallpat'&&!n.extra.length){openForm(ccallPatSpec,tokPathVals(n),one);return}
+  if(n.t==='patdef'){const v=patVals(n);if(v){openForm(patdefSpec,v,one);return}}
   if(n.t==='lbl'){openForm(lblSpec,{L:n.lbl},one);return}
   if(n.t==='call'){openForm(callSpec,{L:n.lbl,REP:n.rep||''},one);return}
   if(n.t==='qset'){openForm(qSpec,{Q:n.q,E:n.expr},one);return}
@@ -1710,8 +1883,9 @@ function openHelp(){sheetSimple('Pomoc',`<div class="help">
 <p><b>Polia:</b> <kbd>I</kbd> = prírastková súradnica, <kbd>±</kbd> = znamienko (mobilná klávesnica nemá mínus), <kbd>Q</kbd> = vloží Q-parameter.</p>
 <p><b>Text:</b> režim Text zobrazí celý súbor .H – môžete písať, vkladať a kopírovať. Zmeny sa prevezmú po opustení poľa.</p>
 <p><b>Simulácia:</b> 3D ťahom otáčate, v pohľadoch XY/XZ/YZ posúvate, dvoma prstami alebo kolieskom zoomujete. Ťuknutím na dráhu sa vyberie blok. Prehrávanie ukáže postup obrábania.</p>
+<p><b>Cykly:</b> parametre zodpovedajú príručke TNC 640 pre softvér 34059x-17 (10/2022). Na starších strojoch môžu niektoré posledné parametre chýbať – aplikácia na to upozorní varovaním. PATTERN DEF a cyklus 224 (DataMatrix) sa simulujú vrátane bodov; kód DataMatrix sa generuje v ASCII režime, takže rozloženie bodov sa môže od stroja líšiť, obsah je rovnaký. Snímacie cykly sa nesimulujú.</p>
 <p><b>Offline a inštalácia:</b> na adrese GitHub Pages sa aplikácia po prvom otvorení uloží do zariadenia a funguje aj bez internetu, vrátane 3D. V Chrome na Androide zvoľte v menu ⋮ „Pridať na plochu“ alebo „Inštalovať aplikáciu“, na iPhone v Safari Zdieľať → „Pridať na plochu“. Nová verzia sa stiahne automaticky pri otvorení so signálom.</p>
-<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
+<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150), pri malých nástrojoch jemnejšou až 1/420 (1/300) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
 <p><b>Kontrola:</b> chyby syntaxe, chýbajúce parametre, rýchloposuv do materiálu, cyklus s aktívnou korekciou, nedefinované LBL a pod. Ťuknutím skočíte na blok.</p>
 <p><b>Korekcia RL/RR:</b> s prepínačom <kbd>Stred nástroja</kbd> sa kreslí dráha stredu nástroja (ekvidištanta) – vonkajšie rohy s prechodovým oblúkom, vnútorné rohy v priesečníku. Bodkovane je naprogramovaná kontúra. Porušenie kontúry (nástroj väčší ako prvok) sa hlási v Kontrole.</p>
 <p><b>Obmedzenia simulácie:</b> RND/CHF sa presne kreslia len medzi priamkami; PLANE, cyklus 19, PATTERN DEF, gravírovanie a FK programovanie sa graficky nezobrazujú; cykly (najmä SL a závitové) sa kreslia zjednodušene. Snímacie cykly sa len kontrolujú.</p>
@@ -1856,7 +2030,9 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:dark?0x2a3558:0xc4cce4,transparent:true,opacity:dark?0.7:0.8}));G.root.add(G.grid);G.gridStep=step;
   if(!s)return;
   const Lx=s.max[0]-s.min[0],Ly=s.max[1]-s.min[1],Lz=s.max[2]-s.min[2];if(Lx<=0||Ly<=0||Lz<=0)return;
-  const N=window.matchMedia('(max-width:899px)').matches?150:230;const h=Math.max(Lx,Ly)/N;
+  const mob=window.matchMedia('(max-width:899px)').matches;let rmin=Infinity;for(const mv of sim.moves)if(mv.R>0&&mv.k!=='r'&&mv.dpts.some(p=>p[2]<s.max[2]))rmin=Math.min(rmin,mv.R);
+  // rozlíšenie: základ 150/230 buniek, pre malé nástroje jemnejšie (bunka ≤ R/1.3), strop 300/420
+  const base=mob?150:230,cap=mob?300:420;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
   const nx=Math.max(2,Math.round(Lx/h)),ny=Math.max(2,Math.round(Ly/h));
   const hm={nx,ny,x0:s.min[0],y0:s.min[1],hx:Lx/nx,hy:Ly/ny,top:s.max[2],bot:s.min[2],z:new Float32Array((nx+1)*(ny+1)).fill(s.max[2]),mi:0,lim:-1,d:null};
   const nv=(nx+1)*(ny+1);const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),col=new Float32Array(nv*3);

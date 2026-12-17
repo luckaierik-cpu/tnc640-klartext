@@ -224,11 +224,11 @@ const GROUPS=[
  {n:'Závity',k:[[206,'závit s hlavou'],[207,'závit GS'],[209,'závit s lámaním'],[262,'frézovanie závitu'],[263,'závit + zahĺbenie'],[264,'vŕtanie + závit'],[265,'helix. vŕtanie + závit'],[267,'vonkajší závit'],CC_]},
  {n:'Kapsy a čapy',k:[[251,'pravouhlá kapsa'],[252,'kruhová kapsa'],[253,'drážka'],[254,'kruhová drážka'],[256,'pravouhlý čap'],[257,'kruhový čap'],[258,'mnohouholník'],CC_]},
  {n:'Plochy',k:[[233,'frézovanie čela'],[232,'frézovanie čela (starší)'],[230,'riadkovanie'],CC_]},
- {n:'SL kontúry',k:[[14,'kontúra (LBL)'],[20,'údaje kontúry'],[21,'predvŕtanie'],[22,'hrubovanie'],[23,'dokončenie dna'],[24,'dokončenie steny'],[25,'kontúrový ťah'],[270,'údaje ťahu'],[275,'trochoidálna drážka'],CC_]},
- {n:'Vzory',k:[[220,'vzor na kružnici'],[221,'vzor v riadkoch']]},
+ {n:'SL kontúry',k:[[14,'kontúra (LBL)'],[20,'údaje kontúry'],[21,'predvŕtanie'],[22,'hrubovanie'],[23,'dokončenie dna'],[24,'dokončenie steny'],[25,'kontúrový ťah'],[276,'3D kontúrový ťah'],[270,'údaje ťahu'],[275,'trochoidálna drážka'],CC_]},
+ {n:'Vzory',k:[['PATTERN DEF','vzor bodov','patdef'],['CALL PAT','volanie na vzore','ccallpat'],[220,'vzor na kružnici'],[221,'vzor v riadkoch'],[224,'kód DataMatrix']]},
  {n:'Transformácie',k:[[7,'nulový bod'],[8,'zrkadlenie'],[10,'rotácia'],[11,'mierka'],[26,'mierka osí'],['TRANS','TRANS DATUM','trans'],[247,'vzťažný bod'],[19,'rovina (starší)'],['PLANE','naklopenie','plane']]},
  {n:'Špeciálne',k:[[9,'čas zotrvania'],[12,'PGM CALL'],[13,'orientácia vretena'],[32,'tolerancia'],[225,'gravírovanie']]},
- {n:'Snímanie',k:[[400,'základné natočenie'],[410,'stred obdĺžnika vnútri'],[411,'stred obdĺžnika vonku'],[412,'stred diery'],[413,'stred čapu'],[417,'vzťažný bod v Z']]},
+ {n:'Snímanie',k:[[400,'základné natočenie'],[410,'stred obdĺžnika vnútri'],[411,'stred obdĺžnika vonku'],[412,'stred diery'],[413,'stred čapu'],[417,'vzťažný bod v Z'],[1400,'snímanie polohy'],[1401,'snímanie kruhu'],[1402,'snímanie gule'],[1404,'drážka / výstupok'],[1410,'snímanie hrany'],[1411,'dva kruhy'],[1412,'šikmá hrana'],[1416,'priesečník hrán'],[1420,'snímanie roviny']]},
  {n:'Program',k:[['LBL','návestie','lbl'],['CALL LBL','podprogram / opak.','call'],['Q =','Q-parameter','qset'],['FN 9–12','podmienený skok','fnj'],[';','komentár','cmt'],['*','nadpis sekcie','head'],['…','ľubovoľný blok','raw']]},
  {n:'Šablóny',k:[['Štart','nástroj + M3','gStart'],['Obdĺžnik','kontúra','gRect'],['Kruh','kontúra','gCirc'],['Koniec','odjazd + M30','gEnd']]}
 ];
@@ -328,8 +328,8 @@ function toolSpec(){return{t:'TOOL CALL – vyvolanie nástroja',help:'Číslo a
   b:v=>{const t=String(v.T||'').trim();if(!t)return null;const tt=/^\d+$/.test(t)||/^QS?\d+$/i.test(t)||/^".*"$/.test(t)?t:'"'+t+'"';
     const r=['TOOL CALL',tt,v.ax||'Z'];if(v.S)r.push('S'+String(v.S).replace(/^\+/,''));if(v.F)r.push('F'+String(v.F).replace(/^\+/,''));if(v.DL&&+v.DL!==0)r.push('DL'+sv(v.DL));if(v.DR&&+v.DR!==0)r.push('DR'+sv(v.DR));return[r.join(' ')]}}}
 function tcallVals(n){return{T:n.tool,ax:n.ax||'Z',S:n.S,F:n.F,DL:n.DL?n.DL.replace(/^\+/,''):'',DR:n.DR?n.DR.replace(/^\+/,''):''}}
-const tdefSpec={t:'TOOL DEF – definícia nástroja',help:'Predvoľba nástroja (výmena nástroja vopred). Dĺžka L a polomer R sú voliteľné.',f:[T('T','Nástroj'),N('L','Dĺžka L'),N('R','Polomer R')],
-  b:v=>{const t=String(v.T||'').trim();if(!t)return null;const r=['TOOL DEF',t];if(v.L)r.push('L'+sv(v.L));if(v.R)r.push('R'+sv(v.R));return[r.join(' ')]}};
+const tdefSpec={t:'TOOL DEF – definícia nástroja',help:'Predvoľba nástroja (výmena nástroja vopred). Dĺžka L, polomer R a rádius rohu R2 sú voliteľné.',f:[T('T','Nástroj'),N('L','Dĺžka L'),N('R','Polomer R'),N('R2','Rádius rohu R2',{h:'0 = valcová, R2 = R guľová fréza'})],
+  b:v=>{const t=String(v.T||'').trim();if(!t)return null;const r=['TOOL DEF',t];if(v.L)r.push('L'+sv(v.L));if(v.R)r.push('R'+sv(v.R));if(v.R2&&+v.R2!==0)r.push('R2'+sv(v.R2));return[r.join(' ')]}};
 const blkSpec={t:'BLK FORM – polotovar',help:'Kváder polotovaru pre grafiku: MIN bod (0.1) a MAX bod (0.2). „I“ pri MAX = rozmer prírastkovo.',
   f:[SEG('ax','Os nástroja',[['Z','Z'],['Y','Y'],['X','X']]),{t:'sec',k:'s1',lab:'MIN bod'},Cf('X1','X',{inc:false}),Cf('Y1','Y'),Cf('Z1','Z'),{t:'sec',k:'s2',lab:'MAX bod'},Cf('X2','X'),Cf('Y2','Y'),Cf('Z2','Z')],
   b:v=>{const c=(a,k)=>coordTok(a,v[k])||a+'+0';return['BLK FORM 0.1 '+(v.ax||'Z')+' '+['X','Y','Z'].map(a=>c(a,a+'1').replace(/^I/,'')).join(' '),'BLK FORM 0.2 '+['X','Y','Z'].map(a=>c(a,a+'2')).join(' ')]}};
@@ -341,7 +341,11 @@ function cycSpec(nr){const c=CY[nr];return{t:cHead(nr),help:CHELP[nr]||'',
       if(typeof q==='string'){x=x.replace(/"/g,'');ls.push('Q'+q+'="'+x+'" ;'+qCmt(nr,q));continue}
       x=x.replace(',','.');if(x==='')x=String(qDef(nr,q));ls.push('Q'+q+'='+sv(x)+' ;'+qCmt(nr,q))}return[ls.join('\n')]},
   check:v=>{for(const q of c.q){if(typeof q==='string')continue;const x=String(v['Q'+q]||'').trim();if(x&&isNaN(val(sv(x.replace(',','.')),{})))return 'Q'+q+': neplatná hodnota'}return null}}}
-const CHELP={200:'Pred volaním: nástroj nad stredom diery (L X Y R0 FMAX), potom CYCL CALL alebo M99.',201:'Vystružovanie – zanorenie posuvom Q206, výjazd posuvom Q208.',202:'Vyvrtávanie s orientovaným zastavením vretena a odsunutím od steny (Q214, Q336). Vyžaduje stroj s orientáciou vretena.',
+const CHELP={224:'Prevedie text QS501 na kód DataMatrix a na každej tmavej bunke vykoná naposledy definovaný obrábací cyklus (napr. 200 s malou hĺbkou). Cyklus je aktívny hneď po definícii – netreba CYCL CALL. Q225/Q226 = ľavý dolný roh, začína sa ľavým horným riadkom.',
+ 276:'Ako cyklus 25, ale berie aj súradnice Z z podprogramu kontúry (3D kontúra). Pred ním CYCL DEF 14 a odporúčaný 270. Q1=0: jeden prechod po 3D kontúre.',
+ 1400:'Snímanie polohy jedného bodu v smere Q372 (±1 X, ±2 Y, ±3 Z). Snímacie cykly sa nesimulujú – kontroluje sa syntax a korekcia R0.',1401:'Snímanie stredu a priemeru diery alebo čapu (Q1115: 0 diera, 1 čap).',1402:'Snímanie stredu gule.',
+ 1404:'Snímanie stredu a šírky drážky alebo výstupku.',1410:'Snímanie dvoch bodov na hrane – natočenie obrobku. Q1121=1 ho uloží ako základné natočenie.',1411:'Snímanie dvoch kruhov (dier/čapov) – natočenie spojnice ich stredov.',
+ 1412:'Snímanie šikmej hrany pod menovitým uhlom Q1130.',1416:'Priesečník dvoch hrán (roh) – snímanie dvoch priamok.',1420:'Snímanie troch bodov roviny – natočenie roviny (napr. pre PLANE).',200:'Pred volaním: nástroj nad stredom diery (L X Y R0 FMAX), potom CYCL CALL alebo M99.',201:'Vystružovanie – zanorenie posuvom Q206, výjazd posuvom Q208.',202:'Vyvrtávanie s orientovaným zastavením vretena a odsunutím od steny (Q214, Q336). Vyžaduje stroj s orientáciou vretena.',
  203:'Vŕtanie s odoberaním prísuvu, lámaním triesky a časom zotrvania.',204:'Zahlbovanie zospodu vyvrtávacou tyčou: Q250 hrúbka materiálu, Q249 hĺbka zahĺbenia. Vyžaduje orientáciu vretena.',
  205:'Hlboké vŕtanie s predzastavením a lámaním triesky.',206:'Rezanie závitu s vyrovnávacou hlavou. Posuv = otáčky × stúpanie.',207:'Vŕtanie závitu bez vyrovnávacej hlavy (synchrónne). Otáčky v TOOL CALL, stúpanie Q239.',
  208:'Vyvŕtanie diery frézou po skrutkovici.',209:'Synchrónne rezanie závitu s lámaním triesky.',240:'Q343=1: hĺbka sa počíta z priemeru Q344 (uhol hrotu z tabuľky nástrojov).',
@@ -397,6 +401,24 @@ const planeSpec={t:'PLANE – naklopenie roviny',help:'Priestorové uhly SPA/SPB
   f:v=>[SEG('mode','Funkcia',[['SPATIAL','SPATIAL'],['RESET','RESET']]),...(v.mode==='RESET'?[]:[N('SPA','SPA'),N('SPB','SPB'),N('SPC','SPC')]),SEG('pos','Polohovanie',[['TURN','TURN (natočiť)'],['STAY','STAY (bez pohybu)']])],
   b:v=>v.mode==='RESET'?['PLANE RESET '+(v.pos==='TURN'?'TURN MB MAX FMAX':'STAY')]:['PLANE SPATIAL SPA'+sv(v.SPA||'0')+' SPB'+sv(v.SPB||'0')+' SPC'+sv(v.SPC||'0')+' '+(v.pos==='TURN'?'TURN MB MAX FMAX SYM- TABLE ROT':'STAY')]};
 const ccallSpec={t:'CYCL CALL – volanie cyklu',help:'Zavolá naposledy definovaný obrábací cyklus v aktuálnej polohe. Alternatíva: M99 v bloku L.',f:[MM],b:v=>[pathStr('CYCL CALL',v,['M'])]};
+const PTY=[['POS','body'],['ROW','rad'],['PAT','mriežka'],['FRAME','rámik'],['CIRC','kruh'],['PITCHCIRC','výsek']];
+const PHELP={POS:'Až 9 ľubovoľných bodov (absolútne súradnice).',ROW:'Body v jednom rade: začiatok X/Y, rozstup D, počet NUM, natočenie ROT.',PAT:'Mriežka bodov: rozstupy DX/DY, počty NUMX/NUMY; ROTX/ROTY skosia osi.',FRAME:'Ako mriežka, ale len body na obvode (rámik).',CIRC:'Body rovnomerne po celej kružnici: stred, priemer D, štartovací uhol, počet.',PITCHCIRC:'Body na kružnici s uhlovým krokom STEP.'};
+const PF={POS:[],ROW:['X','Y','D','NUM','ROT','Z'],PAT:['X','Y','DX','DY','NUMX','NUMY','ROT','ROTX','ROTY','Z'],CIRC:['X','Y','D','START','NUM','Z'],PITCHCIRC:['X','Y','D','START','STEP','NUM','Z']};PF.FRAME=PF.PAT;
+const PLAB={X:['X','začiatok / stred X'],Y:['Y','začiatok / stred Y'],D:['D','rozstup (rad) / priemer kružnice'],NUM:['NUM','počet bodov'],ROT:['ROT','natočenie celého vzoru [°]'],Z:['Z','povrch obrobku – pripočíta sa ku Q203 cyklu'],DX:['DX','rozstup v X'],DY:['DY','rozstup v Y'],NUMX:['NUMX','počet stĺpcov'],NUMY:['NUMY','počet riadkov'],ROTX:['ROTX','skosenie hlavnej osi [°]'],ROTY:['ROTY','skosenie vedľajšej osi [°]'],START:['START','uhol 1. bodu [°]'],STEP:['STEP','uhlový krok [°]']};
+const pnum=(k,x,ty)=>{x=String(x==null||x===''?'0':x).trim().replace(',','.');if(/^NUM/.test(k))return x.replace(/^\+/,'');if(k==='D'&&ty!=='ROW')return x.replace(/^\+/,'');return sv(x)};
+const patdefSpec={t:'PATTERN DEF – vzor bodov',help:'Definuje body; obrábací cyklus (napr. 200) sa na nich vykoná blokom CYCL CALL PAT. Platí len pre os nástroja Z.',
+  f:v=>{const ty=v.ty||'CIRC';const f=[SEG('ty','Typ vzoru',PTY,{h:PHELP[ty]})];
+    if(ty==='POS'){f.push(SEG('cnt','Počet bodov',[1,2,3,4,5,6,7,8,9].map(k=>[String(k),String(k)])));const c=+(v.cnt||2);for(let k=1;k<=c;k++){f.push(N('X'+k,'X'+k),N('Y'+k,'Y'+k))}f.push(N('Z','Z',{h:PLAB.Z[1]}))}
+    else PF[ty].forEach(k=>f.push(N(k,PLAB[k][0],{h:PLAB[k][1]})));return f},
+  b:v=>{const ty=v.ty||'CIRC';let it=[];
+    if(ty==='POS'){const c=+(v.cnt||2);for(let k=1;k<=c;k++)it.push('POS'+k+'( X'+pnum('X',v['X'+k])+' Y'+pnum('Y',v['Y'+k])+' Z'+pnum('Z',v.Z)+' )')}
+    else it.push(ty+'1( '+PF[ty].map(k=>k+pnum(k,v[k],ty)).join(' ')+' )');
+    return['PATTERN DEF\n'+it.join('\n')]}};
+function patVals(n){if(!n.items.length||n.bad.length)return null;const ty=n.items[0].k;if(n.items.some(x=>x.k!==ty))return null;if(ty!=='POS'&&n.items.length>1)return null;
+  if(n.items.some(x=>Object.values(x.a).some(a=>a.inc)))return null;const v={ty};const s=a=>a?String(a.v).replace(/^\+/,''):'';
+  if(ty==='POS'){if(n.items.length>9)return null;v.cnt=String(n.items.length);n.items.forEach((x,k)=>{v['X'+(k+1)]=s(x.a.X);v['Y'+(k+1)]=s(x.a.Y)});v.Z=s(n.items[0].a.Z)||'0'}
+  else PF[ty].forEach(k=>v[k]=s(n.items[0].a[k]));return v}
+const ccallPatSpec={t:'CYCL CALL PAT – volanie na vzore',help:'Vykoná naposledy definovaný obrábací cyklus na všetkých bodoch posledného PATTERN DEF. Medzi bodmi odíde na bezpečnú výšku (Q204).',f:[FD,MM],b:v=>[pathStr('CYCL CALL PAT',v,['F','M'])]};
 const ccallPosSpec={t:'CYCL CALL POS – volanie na pozícii',help:'Presun na zadanú polohu a zavolanie cyklu.',f:[Cf('X'),Cf('Y'),Cf('Z'),FD,MM],b:v=>[pathStr('CYCL CALL POS',v,['X','Y','Z','F','M'])]};
 const lblSpec={t:'LBL – návestie',help:'Začiatok podprogramu alebo časti programu. LBL 0 = koniec podprogramu.',f:[T('L','Číslo / názov')],b:v=>{const l=String(v.L||'').trim();if(!l)return null;return['LBL '+(/^\d+$/.test(l)?l:'"'+l.replace(/"/g,'')+'"')]}};
 const callSpec={t:'CALL LBL – volanie',help:'Bez REP: zavolá podprogram (končí LBL 0). S REP n: zopakuje časť programu od LBL n-krát.',f:[T('L','Návestie'),N('REP','Opakovania REP')],
@@ -438,7 +460,7 @@ function keyAction(k){
   if(k==='APPR'||k==='DEP'){openForm(apprSpec(k),{mode:'LCT',R:'RL'});return}
   if(k.startsWith('cyc')){const nr=+k.slice(3);if(CY[nr])openForm(cycSpec(nr),cycDefaults(nr));else openForm(oldSpec(nr),nr===11?{SCL:'1'}:{});return}
   const map={tcall:[toolSpec(),{ax:'Z'}],tdef:[tdefSpec,{}],blk:[blkSpec,{ax:'Z',X1:{v:'0'},Y1:{v:'0'},Z1:{v:'-40'},X2:{v:'100'},Y2:{v:'100'},Z2:{v:'0'}}],stop:[stopSpec,{}],
-    ccall:[ccallSpec,{}],ccallpos:[ccallPosSpec,{F:'MAX'}],trans:[transSpec,{mode:'AXIS'}],plane:[planeSpec,{mode:'SPATIAL',pos:'TURN'}],lbl:[lblSpec,{L:String(nextLbl())}],call:[callSpec,{}],
+    ccall:[ccallSpec,{}],ccallpos:[ccallPosSpec,{F:'MAX'}],patdef:[patdefSpec,{ty:'CIRC',X:'50',Y:'50',D:'60',START:'0',STEP:'30',NUM:'6',Z:'0',DX:'10',DY:'10',NUMX:'3',NUMY:'2',ROT:'0',ROTX:'0',ROTY:'0',cnt:'2',X1:'10',Y1:'10',X2:'30',Y2:'10'}],ccallpat:[ccallPatSpec,{F:'MAX'}],trans:[transSpec,{mode:'AXIS'}],plane:[planeSpec,{mode:'SPATIAL',pos:'TURN'}],lbl:[lblSpec,{L:String(nextLbl())}],call:[callSpec,{}],
     qset:[qSpec,{}],fnj:[fnSpec,{fn:'9'}],cmt:[cmtSpec,{}],head:[headSpec,{}],raw:[rawSpec,{}],
     gStart:[gStart,{ZS:'100',M:'3',S:'3000',F:'500'}],gEnd:[gEnd,{ZS:'250',M:'30'}],gRect:[gRect,{side:'out',X0:'0',Y0:'0',L:'100',W:'60',RR:'5',Z:'-5',ZS:'50',FZ:'200',F:'500'}],gCirc:[gCirc,{side:'in',CX:'50',CY:'50',D:'40',Z:'-5',ZS:'50',FZ:'150',F:'400'}]};
   const m=map[k];if(m)openForm(m[0],m[1])}
@@ -451,12 +473,14 @@ function editBlock(i){
   if(n.t==='path'&&PATHF[n.kw]&&!n.extra.length&&!hasOther(n)){openForm(pathSpec(n.kw),tokPathVals(n),one);return}
   if(n.t==='appr'&&AMODES[n.kw][n.mode]&&!n.extra.length){const v=tokPathVals(n);v.mode=n.mode;openForm(apprSpec(n.kw),v,one);return}
   if(n.t==='tcall'&&!n.extra.length&&!n.DR2){openForm(toolSpec(),tcallVals(n),one);return}
-  if(n.t==='tdef'){openForm(tdefSpec,{T:n.tool,L:n.L,R:n.R},one);return}
+  if(n.t==='tdef'){openForm(tdefSpec,{T:n.tool,L:n.L,R:n.R,R2:n.R2},one);return}
   if(n.t==='blk1'||n.t==='blk2'){const a=n.t==='blk1'?i:i-1;const n1=parse(b[a]||''),n2=parse(b[a+1]||'');if(n1.t==='blk1'&&n2.t==='blk2'){openForm(blkSpec,blkVals(n1,n2),{a,n:2});return}}
-  if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')===!!n.probe&&CY[n.n].q.every(q=>n.q[qKey(q)]!==undefined)&&Object.keys(n.q).every(q=>CY[n.n].q.map(qKey).includes(q))){openForm(cycSpec(n.n),cycVals(n),one);return}
+  if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')===!!n.probe&&Object.keys(n.q).every(q=>CY[n.n].q.map(qKey).includes(q))){openForm(cycSpec(n.n),cycVals(n),one);return}
   if(n.t==='oldcyc'&&OLD[n.n]){const g=oldGroup(i);if(g){openForm(oldSpec(g.nr),oldVals(g),{a:g.a,n:g.n});return}}
   if(n.t==='ccall'&&!n.extra.length){openForm(ccallSpec,tokPathVals(n),one);return}
   if(n.t==='ccallpos'&&!n.extra.length){openForm(ccallPosSpec,tokPathVals(n),one);return}
+  if(n.t==='ccallpat'&&!n.extra.length){openForm(ccallPatSpec,tokPathVals(n),one);return}
+  if(n.t==='patdef'){const v=patVals(n);if(v){openForm(patdefSpec,v,one);return}}
   if(n.t==='lbl'){openForm(lblSpec,{L:n.lbl},one);return}
   if(n.t==='call'){openForm(callSpec,{L:n.lbl,REP:n.rep||''},one);return}
   if(n.t==='qset'){openForm(qSpec,{Q:n.q,E:n.expr},one);return}
@@ -546,8 +570,9 @@ function openHelp(){sheetSimple('Pomoc',`<div class="help">
 <p><b>Polia:</b> <kbd>I</kbd> = prírastková súradnica, <kbd>±</kbd> = znamienko (mobilná klávesnica nemá mínus), <kbd>Q</kbd> = vloží Q-parameter.</p>
 <p><b>Text:</b> režim Text zobrazí celý súbor .H – môžete písať, vkladať a kopírovať. Zmeny sa prevezmú po opustení poľa.</p>
 <p><b>Simulácia:</b> 3D ťahom otáčate, v pohľadoch XY/XZ/YZ posúvate, dvoma prstami alebo kolieskom zoomujete. Ťuknutím na dráhu sa vyberie blok. Prehrávanie ukáže postup obrábania.</p>
+<p><b>Cykly:</b> parametre zodpovedajú príručke TNC 640 pre softvér 34059x-17 (10/2022). Na starších strojoch môžu niektoré posledné parametre chýbať – aplikácia na to upozorní varovaním. PATTERN DEF a cyklus 224 (DataMatrix) sa simulujú vrátane bodov; kód DataMatrix sa generuje v ASCII režime, takže rozloženie bodov sa môže od stroja líšiť, obsah je rovnaký. Snímacie cykly sa nesimulujú.</p>
 <p><b>Offline a inštalácia:</b> na adrese GitHub Pages sa aplikácia po prvom otvorení uloží do zariadenia a funguje aj bez internetu, vrátane 3D. V Chrome na Androide zvoľte v menu ⋮ „Pridať na plochu“ alebo „Inštalovať aplikáciu“, na iPhone v Safari Zdieľať → „Pridať na plochu“. Nová verzia sa stiahne automaticky pri otvorení so signálom.</p>
-<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
+<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150), pri malých nástrojoch jemnejšou až 1/420 (1/300) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
 <p><b>Kontrola:</b> chyby syntaxe, chýbajúce parametre, rýchloposuv do materiálu, cyklus s aktívnou korekciou, nedefinované LBL a pod. Ťuknutím skočíte na blok.</p>
 <p><b>Korekcia RL/RR:</b> s prepínačom <kbd>Stred nástroja</kbd> sa kreslí dráha stredu nástroja (ekvidištanta) – vonkajšie rohy s prechodovým oblúkom, vnútorné rohy v priesečníku. Bodkovane je naprogramovaná kontúra. Porušenie kontúry (nástroj väčší ako prvok) sa hlási v Kontrole.</p>
 <p><b>Obmedzenia simulácie:</b> RND/CHF sa presne kreslia len medzi priamkami; PLANE, cyklus 19, PATTERN DEF, gravírovanie a FK programovanie sa graficky nezobrazujú; cykly (najmä SL a závitové) sa kreslia zjednodušene. Snímacie cykly sa len kontrolujú.</p>
@@ -692,7 +717,9 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:dark?0x2a3558:0xc4cce4,transparent:true,opacity:dark?0.7:0.8}));G.root.add(G.grid);G.gridStep=step;
   if(!s)return;
   const Lx=s.max[0]-s.min[0],Ly=s.max[1]-s.min[1],Lz=s.max[2]-s.min[2];if(Lx<=0||Ly<=0||Lz<=0)return;
-  const N=window.matchMedia('(max-width:899px)').matches?150:230;const h=Math.max(Lx,Ly)/N;
+  const mob=window.matchMedia('(max-width:899px)').matches;let rmin=Infinity;for(const mv of sim.moves)if(mv.R>0&&mv.k!=='r'&&mv.dpts.some(p=>p[2]<s.max[2]))rmin=Math.min(rmin,mv.R);
+  // rozlíšenie: základ 150/230 buniek, pre malé nástroje jemnejšie (bunka ≤ R/1.3), strop 300/420
+  const base=mob?150:230,cap=mob?300:420;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
   const nx=Math.max(2,Math.round(Lx/h)),ny=Math.max(2,Math.round(Ly/h));
   const hm={nx,ny,x0:s.min[0],y0:s.min[1],hx:Lx/nx,hy:Ly/ny,top:s.max[2],bot:s.min[2],z:new Float32Array((nx+1)*(ny+1)).fill(s.max[2]),mi:0,lim:-1,d:null};
   const nv=(nx+1)*(ny+1);const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),col=new Float32Array(nv*3);

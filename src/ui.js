@@ -4,8 +4,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='tnc640:v1';
 /* nástroje programu BOGIE_PODEST (valcové frézy/vrtáky; T13 zahlbovač sa v simulácii berie ako plochá fréza R12) */
-const SEED_TOOLS=[{t:'22',name:'END_D20',r:'10',l:'100'},{t:'9',name:'CENTER_D16',r:'8',l:'60'},{t:'10',name:'DRILL_D17_5',r:'8.75',l:'120'},{t:'12',name:'TAP_M20',r:'10',l:'60'},{t:'13',name:'CSINK_D24_90',r:'12',l:'60'}];
-const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'},{t:'99',name:'SONDA TS',r:'2',l:'100'}];
+const SEED_TOOLS=[{t:'22',name:'END_D20',r:'10',l:'100'},{t:'9',name:'CENTER_D16',r:'8',l:'60'},{t:'10',name:'DRILL_D17_5',r:'8.75',l:'120'},{t:'12',name:'TAP_M20',r:'10',l:'60'},{t:'13',name:'CSINK_D24_90',r:'12',a:'90',l:'60'}];
+const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',a:'90',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'},{t:'99',name:'SONDA TS',r:'2',l:'100'}];
 const EXAMPLES={DOSKA:{d:'snímanie, čelo, kontúra RL, kapsa, vŕtanie, závity, guľová fréza',txt:`BEGIN PGM DOSKA MM
 BLK FORM 0.1 Z X+0 Y+0 Z-30
 BLK FORM 0.2 X+120 Y+80 Z+0
@@ -237,7 +237,7 @@ function newProg(name,unit,blocks,extra){const id=uid();const p=Object.assign({i
 if(!loadLocal()||!Object.keys(st.progs).length){const p=newProg('UKAZKA','MM',importText(SAMPLE),{sample:true});st.cur=p.id}
 if(!st.progs[st.cur])st.cur=Object.keys(st.progs)[0];
 // jednorazové doplnenie nástrojov SEED_TOOLS (len chýbajúce čísla, existujúce sa neprepisujú)
-if((st.toolsSeed||0)<1){let n=0;for(const t of SEED_TOOLS)if(!st.tools.some(z=>String(z.t)===t.t)){st.tools.push({...t});n++}st.tools.sort((a,b)=>(+a.t||0)-(+b.t||0));st.toolsSeed=1;if(n)st.toolsUpd=Date.now();saveLocal()}
+if((st.toolsSeed||0)<2){for(const t of SEED_TOOLS){const z=st.tools.find(q=>String(q.t)===t.t);if(z&&t.a&&z.a===undefined&&/CSINK|NAVRT/i.test(z.name||'')){z.a=t.a;st.toolsUpd=Date.now()}}let n=0;for(const t of SEED_TOOLS)if(!st.tools.some(z=>String(z.t)===t.t)){st.tools.push({...t});n++}st.tools.sort((a,b)=>(+a.t||0)-(+b.t||0));st.toolsSeed=2;if(n)st.toolsUpd=Date.now();saveLocal()}
 
 const cur=()=>st.progs[st.cur];
 
@@ -705,9 +705,9 @@ function openNew(){
       const p=newProg(nm,u,['BEGIN PGM '+nm+' '+u,'BLK FORM 0.1 Z X+0 Y+0 Z'+sgn(-z),'BLK FORM 0.2 X'+sgn(x)+' Y'+sgn(y)+' Z+0','END PGM '+nm+' '+u]);touch(p);switchTo(p.id);sel=2;hideSheet();renderAll()}}}
 function switchTo(id){st.cur=id;sel=0;undoS=[];redoS=[];saveLocal();renderAll();fitView();$('list').scrollTop=0}
 function openTools(){
-  const rows=()=>st.tools.map((t,i)=>`<tr><td><input data-ti="${i}" data-tk="t" value="${esc(t.t)}" inputmode="numeric" aria-label="Číslo"></td><td><input data-ti="${i}" data-tk="name" value="${esc(t.name)}" aria-label="Názov" autocapitalize="characters"></td><td><input data-ti="${i}" data-tk="r" value="${esc(t.r)}" inputmode="decimal" aria-label="Polomer"></td><td><input data-ti="${i}" data-tk="r2" value="${esc(t.r2||'')}" inputmode="decimal" aria-label="Rádius rohu R2" placeholder="0"></td><td><input data-ti="${i}" data-tk="l" value="${esc(t.l||'')}" inputmode="decimal" aria-label="Dĺžka"></td><td><button class="ib" data-tdel="${i}" aria-label="Odstrániť"><svg viewBox="0 0 24 24" style="stroke:var(--err)"><path d="M6 6l12 12M18 6 6 18"/></svg></button></td></tr>`).join('');
-  sheetSimple('Tabuľka nástrojov',`<p class="note">Simulácia berie polomer R podľa čísla v TOOL CALL. R2 je rádius rohu: 0 = valcová fréza, R2 = R guľová, medzi tým rádiusová (torická). Zodpovedá tabuľke TOOL.T na stroji – udržiavajte ju zhodnú.</p>
-   <div class="scroll"><table class="tt"><thead><tr><th style="width:13%">T</th><th>Názov</th><th style="width:15%">R</th><th style="width:15%">R2</th><th style="width:15%">L</th><th style="width:48px"></th></tr></thead><tbody id="ttb">${rows()}</tbody></table></div>
+  const rows=()=>st.tools.map((t,i)=>`<tr><td><input data-ti="${i}" data-tk="t" value="${esc(t.t)}" inputmode="numeric" aria-label="Číslo"></td><td><input data-ti="${i}" data-tk="name" value="${esc(t.name)}" aria-label="Názov" autocapitalize="characters"></td><td><input data-ti="${i}" data-tk="r" value="${esc(t.r)}" inputmode="decimal" aria-label="Polomer"></td><td><input data-ti="${i}" data-tk="r2" value="${esc(t.r2||'')}" inputmode="decimal" aria-label="Rádius rohu R2" placeholder="0"></td><td><input data-ti="${i}" data-tk="a" value="${esc(t.a||'')}" inputmode="decimal" aria-label="Uhol hrotu" placeholder="0"></td><td><input data-ti="${i}" data-tk="l" value="${esc(t.l||'')}" inputmode="decimal" aria-label="Dĺžka"></td><td><button class="ib" data-tdel="${i}" aria-label="Odstrániť"><svg viewBox="0 0 24 24" style="stroke:var(--err)"><path d="M6 6l12 12M18 6 6 18"/></svg></button></td></tr>`).join('');
+  sheetSimple('Tabuľka nástrojov',`<p class="note">Simulácia berie polomer R podľa čísla v TOOL CALL. R2 je rádius rohu: 0 = valcová fréza, R2 = R guľová, medzi tým rádiusová (torická). A° = uhol hrotu zahlbovača alebo navrtávača (napr. 90): nástroj sa potom kreslí ako kužeľ, 0 = valcová alebo gulová. Zodpovedá tabuľke TOOL.T na stroji – udržiavajte ju zhodnú.</p>
+   <div class="scroll"><table class="tt"><thead><tr><th style="width:13%">T</th><th>Názov</th><th style="width:15%">R</th><th style="width:12%">R2</th><th style="width:12%">A°</th><th style="width:13%">L</th><th style="width:48px"></th></tr></thead><tbody id="ttb">${rows()}</tbody></table></div>
    <button class="btn" id="tAdd" style="margin-top:10px;width:100%">Pridať nástroj</button>`,`<div class="btns"><button class="btn pri" data-close>Hotovo</button></div>`);
   sheetCb=e=>{const t=e.target.closest('button');if(!t)return;
     if(t.id==='tAdd'){const mx=st.tools.reduce((m,x)=>Math.max(m,+x.t||0),0);st.tools.push({t:String(mx+1),name:'',r:'5',l:''});toolsChanged();$('ttb').innerHTML=rows();return}
@@ -855,7 +855,7 @@ const V={yaw:-30,pitch:58,sc:1,ox:0,oy:0,cx:0,cy:0,cz:0,name:'iso'};
 const VIEWS={iso:[-30,58],xy:[0,0],xz:[0,90],yz:[-90,90]};
 let prog=1;let playing=false;
 const LSb=(k,d)=>{try{const v=localStorage.getItem('tnc640:'+k);return v===null?d:v!=='0'}catch(e){return d}};
-let showC=LSb('showC',true),showS=LSb('showS',true),showP=LSb('showP2',false),showR=LSb('showR',false);
+let showC=LSb('showC',true),showS=LSb('showS',true),showP=LSb('showP2',false),showR=LSb('showR',false);let colTool=LSb('colTool',true);
 function P(p){const a=V.yaw*Math.PI/180,b=V.pitch*Math.PI/180;const x=p[0]-V.cx,y=p[1]-V.cy,z=p[2]-V.cz;
   const x1=x*Math.cos(a)-y*Math.sin(a),y1=x*Math.sin(a)+y*Math.cos(a);const ys=y1*Math.cos(b)+z*Math.sin(b);
   return[W/2+x1*V.sc+V.ox,H/2-ys*V.sc+V.oy]}
@@ -882,6 +882,7 @@ function draw(){if(drawReq)return;drawReq=requestAnimationFrame(()=>{drawReq=0;p
 /* --- WebGL scéna (three.js, ak je k dispozícii) --- */
 const G={r:null,ok:false};
 // paleta hĺbky: od povrchu (svetlá) po dno (tmavá)
+const TOOLC=[[0.12,0.88,0.95],[1,0.58,0.1],[0.22,0.8,0.36],[0.72,0.3,0.96],[0.92,0.2,0.22],[0.96,0.85,0.2],[1,0.45,0.72],[0.3,0.52,1]];
 const DEPTH=[[0xff,0xe0,0x8a],[0xf0,0x93,0x4a],[0xb0,0x44,0x6c],[0x4d,0x27,0x74]];
 function depthRGB(t,o,k){t=Math.max(0,Math.min(1,t))*(DEPTH.length-1);const i=Math.min(DEPTH.length-2,Math.floor(t)),f=t-i;const a=DEPTH[i],b=DEPTH[i+1];
   o[k]=(a[0]+(b[0]-a[0])*f)/255;o[k+1]=(a[1]+(b[1]-a[1])*f)/255;o[k+2]=(a[2]+(b[2]-a[2])*f)/255}
@@ -895,9 +896,9 @@ function initGL(){const T=window.THREE;if(!T||G.ok)return;
   if(!G.r.getContext()){G.r=null;return}
   G.r.setPixelRatio(DPR);G.r.setClearColor(0x000000,0);if(W)G.r.setSize(W,H,false);
   G.scene=new T.Scene();G.cam=new T.OrthographicCamera(-1,1,1,-1,1,40000);G.scene.add(G.cam);
-  G.hemi=new T.HemisphereLight(0xdfe8ff,0x4a5270,0.6);G.scene.add(G.hemi);
-  G.key=new T.DirectionalLight(0xfff3e0,0.72);G.key.position.set(-0.45,0.75,1);G.cam.add(G.key);G.key.target.position.set(0,0,-1);G.cam.add(G.key.target);
-  G.fill=new T.DirectionalLight(0x9db8ff,0.22);G.fill.position.set(0.6,-0.3,0.4);G.cam.add(G.fill);G.fill.target.position.set(0,0,-1);G.cam.add(G.fill.target);
+  G.hemi=new T.HemisphereLight(0xffffff,0x5a5e6a,0.8);G.scene.add(G.hemi);
+  G.key=new T.DirectionalLight(0xffffff,0.55);G.key.position.set(-0.45,0.75,1);G.cam.add(G.key);G.key.target.position.set(0,0,-1);G.cam.add(G.key.target);
+  G.fill=new T.DirectionalLight(0xffffff,0.18);G.fill.position.set(0.6,-0.3,0.4);G.cam.add(G.fill);G.fill.target.position.set(0,0,-1);G.cam.add(G.fill.target);
   G.root=new T.Group();G.scene.add(G.root);
   // nástroj
   G.tool=new T.Group();
@@ -920,28 +921,29 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   const s=sim.stock;const z0=s?s.min[2]:mn[2];
   const span=Math.max(mx[0]-mn[0],mx[1]-mn[1],20);const step=[1,2,5,10,20,50,100,200].find(v=>span/v<=14)||500;
   const gx0=Math.floor((mn[0]-span*0.06)/step)*step,gx1=Math.ceil((mx[0]+span*0.06)/step)*step,gy0=Math.floor((mn[1]-span*0.06)/step)*step,gy1=Math.ceil((mx[1]+span*0.06)/step)*step;
-  const gp=[];for(let x=gx0;x<=gx1+1e-9;x+=step)gp.push(x,gy0,z0-0.05,x,gy1,z0-0.05);for(let y=gy0;y<=gy1+1e-9;y+=step)gp.push(gx0,y,z0-0.05,gx1,y,z0-0.05);
+  const gp=[];for(let x=gx0;x<=gx1+1e-9;x+=step)gp.push(x,gy0,z0-0.6,x,gy1,z0-0.6);for(let y=gy0;y<=gy1+1e-9;y+=step)gp.push(gx0,y,z0-0.6,gx1,y,z0-0.6);
   const gg=new T.BufferGeometry();gg.setAttribute('position',new T.Float32BufferAttribute(gp,3));
-  G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:0x3a4673,transparent:true,opacity:0.55}));G.root.add(G.grid);G.gridStep=step;
+  G.grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:0x2a2c33,depthTest:false,depthWrite:false}));G.grid.renderOrder=-1;G.root.add(G.grid);G.gridStep=step;
   if(!s)return;
   const Lx=s.max[0]-s.min[0],Ly=s.max[1]-s.min[1],Lz=s.max[2]-s.min[2];if(Lx<=0||Ly<=0||Lz<=0)return;
   const mob=window.matchMedia('(max-width:899px)').matches;let rmin=Infinity;for(const mv of sim.moves)if(mv.R>0&&mv.k!=='r'&&mv.dpts.some(p=>p[2]<s.max[2]))rmin=Math.min(rmin,mv.R);
   // rozlíšenie: základ 150/230 buniek, pre malé nástroje jemnejšie (bunka ≤ R/1.3), strop 300/420
-  const base=mob?200:260,cap=mob?340:460;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
+  const base=mob?360:480,cap=mob?600:800;const N=Math.round(Math.max(base,Math.min(cap,isFinite(rmin)?Math.max(Lx,Ly)/(rmin/1.3):base)));const h=Math.max(Lx,Ly)/N;
   const nx=Math.max(2,Math.round(Lx/h)),ny=Math.max(2,Math.round(Ly/h));
-  const hm={nx,ny,x0:s.min[0],y0:s.min[1],hx:Lx/nx,hy:Ly/ny,top:s.max[2],bot:s.min[2],z:new Float32Array((nx+1)*(ny+1)).fill(s.max[2]),mi:0,lim:-1,d:null};
+  const hm={nx,ny,x0:s.min[0],y0:s.min[1],hx:Lx/nx,hy:Ly/ny,top:s.max[2],bot:s.min[2],z:new Float32Array((nx+1)*(ny+1)).fill(s.max[2]),own:new Uint8Array((nx+1)*(ny+1)),oid:0,mi:0,lim:-1,d:null};
+  G.toolIdx={};G.toolList=[];for(const t of sim.tools){const k=String(t.id);if(G.toolIdx[k]===undefined){G.toolList.push(t);G.toolIdx[k]=G.toolList.length}}
   const nv=(nx+1)*(ny+1);const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),col=new Float32Array(nv*3);
-  hm.stockC=[0.58,0.65,0.78];hm.ao=true;const cs=Math.min(hm.hx,hm.hy);hm.r1=Math.max(1,Math.round(6/cs));hm.r2=Math.max(hm.r1+1,Math.round(15/cs));
+  hm.stockC=[0.70,0.71,0.77];hm.ao=true;const cs=Math.min(hm.hx,hm.hy);hm.r1=Math.max(1,Math.round(6/cs));hm.r2=Math.max(hm.r1+1,Math.round(15/cs));
   for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){const k=j*(nx+1)+i;pos[k*3]=hm.x0+i*hm.hx;pos[k*3+1]=hm.y0+j*hm.hy;pos[k*3+2]=hm.top;nor[k*3+2]=1;col[k*3]=hm.stockC[0];col[k*3+1]=hm.stockC[1];col[k*3+2]=hm.stockC[2]}
   const idx=new (nv>65535?Uint32Array:Uint16Array)(nx*ny*6);let q=0;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i,b=a+1,c=a+nx+1,d=c+1;idx[q++]=a;idx[q++]=b;idx[q++]=d;idx[q++]=a;idx[q++]=d;idx[q++]=c}
   const g=new T.BufferGeometry();g.setIndex(new T.BufferAttribute(idx,1));
   hm.pA=new T.BufferAttribute(pos,3);hm.nA=new T.BufferAttribute(nor,3);hm.cA=new T.BufferAttribute(col,3);[hm.pA,hm.nA,hm.cA].forEach(a=>a.setUsage(T.DynamicDrawUsage));
   g.setAttribute('position',hm.pA);g.setAttribute('normal',hm.nA);g.setAttribute('color',hm.cA);
-  hm.mat=new T.MeshStandardMaterial({vertexColors:true,roughness:0.5,metalness:0.18,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+  hm.mat=new T.MeshStandardMaterial({vertexColors:true,roughness:0.85,metalness:0,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   hm.mesh=new T.Mesh(g,hm.mat);hm.mesh.frustumCulled=false;G.root.add(hm.mesh);
   // bočné steny (4 pásy)
-  hm.sides=[];const sm=new T.MeshStandardMaterial({color:0x8693b0,roughness:0.6,metalness:0.1});
+  hm.sides=[];const sm=new T.MeshStandardMaterial({color:0x5c5f6b,roughness:0.8,metalness:0});
   const side=(cnt,nrm,pt)=>{const p=new Float32Array(cnt*2*3),n=new Float32Array(cnt*2*3);const ix=[];
     for(let k=0;k<cnt;k++){for(const r of[0,1]){n.set(nrm,(k*2+r)*3)}if(k<cnt-1){const a=k*2,b=a+1,c=a+2,d=a+3;ix.push(a,d,c,a,b,d)}}
     const gg=new T.BufferGeometry();const pa=new T.BufferAttribute(p,3);pa.setUsage(T.DynamicDrawUsage);gg.setAttribute('position',pa);gg.setAttribute('normal',new T.BufferAttribute(n,3));gg.setIndex(ix);
@@ -959,17 +961,17 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   G.hm=hm;hmFull();}
 function hmFull(){const hm=G.hm;hm.d=[0,hm.nx,0,hm.ny];hmFlush()}
 function hmDirty(i0,i1,j0,j1){const hm=G.hm;if(!hm.d)hm.d=[i0,i1,j0,j1];else{hm.d[0]=Math.min(hm.d[0],i0);hm.d[1]=Math.max(hm.d[1],i1);hm.d[2]=Math.min(hm.d[2],j0);hm.d[3]=Math.max(hm.d[3],j1)}}
-function stampSeg(a,b,R,R2){const d=hmStamp(G.hm,a,b,R,R2);if(d)hmDirty(d[0],d[1],d[2],d[3])}
-function stampPts(D,R,f,R2){// f = podiel dĺžky (0..1)
+function stampSeg(a,b,R,R2,cn){const d=hmStamp(G.hm,a,b,R,R2,cn);if(d)hmDirty(d[0],d[1],d[2],d[3])}
+function stampPts(D,R,f,R2,cn){// f = podiel dĺžky (0..1)
   let L=0;for(let k=1;k<D.length;k++)L+=Math.hypot(D[k][0]-D[k-1][0],D[k][1]-D[k-1][1],D[k][2]-D[k-1][2]);let rem=f>=1?Infinity:L*f;
   const maxL=Math.max(3*R,4*G.hm.hx);
   for(let k=1;k<D.length&&rem>0;k++){let a=D[k-1],b=D[k];const l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     if(l>rem){const t=rem/l;b=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}rem-=l;
     const ll=Math.min(l,Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));const n=Math.max(1,Math.ceil(ll/maxL));
-    for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;stampSeg([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0,a[2]+(b[2]-a[2])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1,a[2]+(b[2]-a[2])*t1],R,R2)}}}
-function hmAdvance(lim){const hm=G.hm;if(lim<hm.lim-1e-9){hm.z.fill(hm.top);hm.mi=0;hmFull()}
-  const M=sim.moves;while(hm.mi<M.length&&M[hm.mi].a+(M[hm.mi].len||0)<=lim+1e-9){const mv=M[hm.mi];if(mv.R>0&&!mv.probe)stampPts(mv.dpts,mv.R,1,mv.R2);hm.mi++}
-  if(hm.mi<M.length&&M[hm.mi].a<lim){const mv=M[hm.mi];if(mv.R>0&&mv.len&&!mv.probe)stampPts(mv.dpts,mv.R,(lim-mv.a)/mv.len,mv.R2)}
+    for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;stampSeg([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0,a[2]+(b[2]-a[2])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1,a[2]+(b[2]-a[2])*t1],R,R2,cn)}}}
+function hmAdvance(lim){const hm=G.hm;if(lim<hm.lim-1e-9){hm.z.fill(hm.top);hm.own.fill(0);hm.mi=0;hmFull()}
+  const M=sim.moves;while(hm.mi<M.length&&M[hm.mi].a+(M[hm.mi].len||0)<=lim+1e-9){const mv=M[hm.mi];if(mv.R>0&&!mv.probe){hm.oid=G.toolIdx[String(mv.tool)]||0;stampPts(mv.dpts,mv.R,1,mv.R2,mv.cone)}hm.mi++}
+  if(hm.mi<M.length&&M[hm.mi].a<lim){const mv=M[hm.mi];if(mv.R>0&&mv.len&&!mv.probe){hm.oid=G.toolIdx[String(mv.tool)]||0;stampPts(mv.dpts,mv.R,(lim-mv.a)/mv.len,mv.R2,mv.cone)}}
   hm.lim=lim;if(hm.d)hmFlush()}
 function hmFlush(){const hm=G.hm;const[i0,i1,j0,j1]=hm.d;hm.d=null;const nx=hm.nx,ny=hm.ny,nx1=nx+1,Z=hm.z,pos=hm.pA.array,nor=hm.nA.array,col=hm.cA.array;
   const mg=hm.r2+1;const a0=Math.max(0,i0-mg),a1=Math.min(nx,i1+mg),b0=Math.max(0,j0-mg),b1=Math.min(ny,j1+mg);const span=Math.max(1e-6,hm.top-hm.bot),sc=hm.stockC;
@@ -977,11 +979,20 @@ function hmFlush(){const hm=G.hm;const[i0,i1,j0,j1]=hm.d;hm.d=null;const nx=hm.n
   const DR=[[1,0],[.7071,.7071],[0,1],[-.7071,.7071],[-1,0],[-.7071,-.7071],[0,-1],[.7071,-.7071]],cs=Math.min(hm.hx,hm.hy);
   for(let j=b0;j<=b1;j++)for(let i=a0;i<=a1;i++){const k=j*nx1+i,z=Z[k];pos[k*3+2]=z;
     const zl=Z[j*nx1+Math.max(0,i-1)],zr=Z[j*nx1+Math.min(nx,i+1)],zd=Z[Math.max(0,j-1)*nx1+i],zu=Z[Math.min(ny,j+1)*nx1+i];
-    const gx=(zr-zl)/(hm.hx*((i>0&&i<nx)?2:1)),gy=(zu-zd)/(hm.hy*((j>0&&j<ny)?2:1));const il=1/Math.hypot(gx,gy,1);nor[k*3]=-gx*il;nor[k*3+1]=-gy*il;nor[k*3+2]=il;
-    let oc=0,n=0;
-    if(z<hm.top-1e-4){for(const r of[hm.r1,hm.r2]){for(const d of DR){const ii=Math.max(0,Math.min(nx,Math.round(i+d[0]*r))),jj=Math.max(0,Math.min(ny,Math.round(j+d[1]*r)));const e=(Z[jj*nx1+ii]-z)/(r*cs*1.1);oc+=e<=0?0:e>=1?1:e;n++}}oc/=n}
-    const m=1-0.62*oc;
-    if(z>=hm.top-1e-4){col[k*3]=sc[0];col[k*3+1]=sc[1];col[k*3+2]=sc[2]}else{depthRGB(0.06+0.94*(hm.top-z)/span,col,k*3);col[k*3]*=m;col[k*3+1]*=m;col[k*3+2]*=m}}
+    const gx=(zr-zl)/(hm.hx*((i>0&&i<nx)?2:1)),gy=(zu-zd)/(hm.hy*((j>0&&j<ny)?2:1));let gxs=gx,gys=gy;
+    if(Math.hypot(gx,gy)>1.2){// strmá stena: sklon z širšieho okolia (±2 bunky), aby tieňovanie po stene nekmitalo
+      const g=(ii,jj)=>Z[Math.max(0,Math.min(ny,jj))*nx1+Math.max(0,Math.min(nx,ii))];
+      gxs=(g(i+2,j)+g(i+2,j-1)+g(i+2,j+1)-g(i-2,j)-g(i-2,j-1)-g(i-2,j+1))/(12*hm.hx);gys=(g(i,j+2)+g(i-1,j+2)+g(i+1,j+2)-g(i,j-2)-g(i-1,j-2)-g(i+1,j-2))/(12*hm.hy)}
+    const il=1/Math.hypot(gxs,gys,1);nor[k*3]=-gxs*il;nor[k*3+1]=-gys*il;nor[k*3+2]=il;
+    let oc=0,n=0;const steep=Math.hypot(gx,gy)>1.2;
+    if(z<hm.top-1e-4&&!steep){for(const r of[hm.r1,hm.r2]){for(const d of DR){const ii=Math.max(0,Math.min(nx,Math.round(i+d[0]*r))),jj=Math.max(0,Math.min(ny,Math.round(j+d[1]*r)));const e=(Z[jj*nx1+ii]-z)/(r*cs*1.1);oc+=e<=0?0:e>=1?1:e;n++}}oc/=n}
+    const m=1-0.5*oc;
+    // stena (výškový rozdiel k susedovi > 3 mm): jednotná farba po celej výške, aby sa po úzkych dlhých trojuholníkoch netvorili pruhy
+    let dmx=0,bz=z,bk=k;for(const q of[j*nx1+Math.max(0,i-1),j*nx1+Math.min(nx,i+1),Math.max(0,j-1)*nx1+i,Math.min(ny,j+1)*nx1+i]){const dz=Math.abs(Z[q]-z);if(dz>dmx)dmx=dz;if(Z[q]<bz){bz=Z[q];bk=q}}
+    if(dmx>6){if(colTool){const tc=TOOLC[((hm.own[bk]||1)-1)%TOOLC.length];col[k*3]=tc[0]*.7;col[k*3+1]=tc[1]*.7;col[k*3+2]=tc[2]*.7}else{depthRGB(0.06+0.94*(hm.top-bz)/span,col,k*3);col[k*3]*=.7;col[k*3+1]*=.7;col[k*3+2]*=.7}}
+    else if(z>=hm.top-1e-4){col[k*3]=sc[0];col[k*3+1]=sc[1];col[k*3+2]=sc[2]}
+    else if(colTool){const tc=TOOLC[((hm.own[k]||1)-1)%TOOLC.length];const dk=m*(1-0.22*(hm.top-z)/span);col[k*3]=tc[0]*dk;col[k*3+1]=tc[1]*dk;col[k*3+2]=tc[2]*dk}
+    else{depthRGB(0.06+0.94*(hm.top-z)/span,col,k*3);col[k*3]*=m;col[k*3+1]*=m;col[k*3+2]*=m}}
   for(const A of[hm.pA,hm.nA,hm.cA]){A.updateRange.offset=b0*nx1*3;A.updateRange.count=(b1-b0+1)*nx1*3;A.needsUpdate=true}
   for(const sd of hm.sides){const p=sd.pa.array;for(let k=0;k<sd.cnt;k++){const v=sd.pt(k);const x=pos[v*3],y=pos[v*3+1];p.set([x,y,Z[v]],k*6);p.set([x,y,hm.bot],k*6+3)}sd.pa.needsUpdate=true}}
 // poloha nástroja v čase
@@ -992,11 +1003,11 @@ function alongPt(D,f){let L=0;for(let k=1;k<D.length;k++)L+=Math.hypot(D[k][0]-D
 function renderGL(tip){if(!G.ok)return false;if(G.sim!==sim||G.dark!==isDark())buildScene();
   if(G.hm){G.root.children.forEach(o=>{if(o!==G.grid)o.visible=showS});if(showS)hmAdvance(prog*sim.total)}
   if(tip&&prog<1){const R=tip.mv.R>0?tip.mv.R:2;const L=Math.max(4*R,12),hh=Math.max(1.6*R,8),hr=Math.max(1.8*R,R+3);
-    const R2=tip.mv.probe?R:Math.max(0,Math.min(tip.mv.R2||0,R)),key=R+'/'+R2;
+    const cn=tip.mv.probe?0:(tip.mv.cone||0),R2=tip.mv.probe?R:Math.max(0,Math.min(tip.mv.R2||0,R)),key=R+'/'+R2+'/'+cn;
     if(G.toolK!==key){G.toolK=key;const T=window.THREE;
       // profil frézy (rotačné teleso): ploché čelo, zaoblenie R2, valec
-      const pr=[new T.Vector2(0,0)],rc=R-R2;if(rc>0)pr.push(new T.Vector2(rc,0));
-      if(R2>0)for(let k=1;k<=10;k++){const a=k/10*Math.PI/2;pr.push(new T.Vector2(rc+R2*Math.sin(a),R2-R2*Math.cos(a)))}
+      const pr=[new T.Vector2(0,0)],rc=cn?R:R-R2;if(!cn&&rc>0)pr.push(new T.Vector2(rc,0));
+      if(cn)pr.push(new T.Vector2(R,Math.min(R*cn,L*0.9)));else if(R2>0)for(let k=1;k<=10;k++){const a=k/10*Math.PI/2;pr.push(new T.Vector2(rc+R2*Math.sin(a),R2-R2*Math.cos(a)))}
       pr.push(new T.Vector2(R,L),new T.Vector2(0,L));
       const lg=new T.LatheGeometry(pr,40);lg.rotateX(Math.PI/2);lg.computeVertexNormals();G.cut.geometry.dispose();G.cut.geometry=lg;G.cut.scale.set(1,1,1);
       G.cone.geometry.dispose();const cg=new T.CylinderGeometry(hr,R*1.05,hr*0.6,32);cg.rotateX(Math.PI/2);cg.translate(0,0,L+hr*0.3);G.cone.geometry=cg}
@@ -1038,7 +1049,7 @@ function paint(){
     if(prog<1){const tp=P(p);ctx.fillStyle=col.acc;ctx.strokeStyle=col.bg;ctx.lineWidth=2;ctx.beginPath();ctx.arc(tp[0],tp[1],4,0,7);ctx.fill();ctx.stroke();
       $('now').textContent='N'+tip.mv.i+'  '+(blocks()[tip.mv.i]||'').split('\n')[0]+'   X'+fnum(p[0])+' Y'+fnum(p[1])+' Z'+fnum(p[2]);hiRun(tip.mv.i)}else{$('now').textContent='';hiRun(-1)}}
   else{$('now').textContent=sim.moves.length?'':'Žiadne dráhy na zobrazenie – pridajte TOOL CALL a pohyby.';}
-  triad(col);if(solid)depthBar(col);
+  triad(col);if(solid){if(colTool)toolLegend(col);else depthBar(col)}
   {const lg=document.querySelector('.cv .lg');if(lg)lg.hidden=!(showP||showR||!solid)}
 }
 function pill(t,x,y,col,al){ctx.font='600 11px "JetBrains Mono",monospace';const w=ctx.measureText(t).width+10;ctx.textBaseline='middle';
@@ -1065,6 +1076,10 @@ function triad(col){const ox=W-38,oy=H-(($('now').textContent)?64:38);const a=V.
     if(o.z<0.15){ctx.fillStyle=o.c;ctx.beginPath();ctx.arc(ox,oy,3.5,0,7);ctx.fill();ctx.fillText(o.n,ox+9,oy-8);return}
     ctx.strokeStyle=o.c;ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+o.d[0]*L,oy+o.d[1]*L);ctx.stroke();ctx.fillStyle=o.c;ctx.fillText(o.n,ox+o.d[0]*(L+8),oy+o.d[1]*(L+8))});
   ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineCap='butt'}
+function toolLegend(col){const L=G.toolList;if(!L||!L.length||H<300)return;const row=17,pw=Math.min(W-16,Math.max(...L.map(t=>('T'+t.id+(t.name?'  '+t.name:'')).length))*7.2+44),ph=L.length*row+30;
+  const x=8,y=H-ph-($('now').textContent?44:10);ctx.fillStyle=col.bg;ctx.globalAlpha=.82;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,pw,ph,8):ctx.rect(x,y,pw,ph);ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=col.line;ctx.lineWidth=1;ctx.stroke();
+  ctx.font='600 10px "JetBrains Mono",monospace';ctx.fillStyle=col.mut;ctx.textBaseline='middle';ctx.fillText('NÁSTROJE',x+10,y+13);ctx.font='600 11px "JetBrains Mono",monospace';
+  L.forEach((t,k)=>{const tc=TOOLC[k%TOOLC.length];const yy=y+30+k*row-2;ctx.fillStyle='rgb('+tc.map(v=>Math.round(v*255)).join(',')+')';ctx.beginPath();ctx.arc(x+16,yy,5,0,7);ctx.fill();ctx.fillStyle=col.ink;ctx.fillText('T'+t.id+(t.name?'  '+t.name:''),x+28,yy+.5)});ctx.textBaseline='alphabetic'}
 function depthBar(col){const hm=G.hm;const x=W-22,y0=46,h=Math.min(110,H*0.3);if(H<260)return;
   const g=ctx.createLinearGradient(0,y0,0,y0+h);DEPTH.forEach((c,k)=>g.addColorStop(k/(DEPTH.length-1),'rgb('+c.join(',')+')'));
   ctx.fillStyle=g;ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y0,10,h,4):ctx.rect(x,y0,10,h);ctx.fill();ctx.strokeStyle=col.line;ctx.lineWidth=1;ctx.stroke();
@@ -1092,6 +1107,8 @@ function pick(x,y){if(!sim)return;let best=null,bd=14;const lim=prog*sim.total;
 function segD(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1];const l=dx*dx+dy*dy;let t=l?((x-a[0])*dx+(y-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
 $('views').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)setView(b.dataset.v)});
 $('fit').onclick=fitView;
+function clrLabel(){$('clr').textContent='Farba: '+(colTool?'nástroj':'hĺbka')}clrLabel();
+$('clr').onclick=()=>{colTool=!colTool;try{localStorage.setItem('tnc640:colTool',colTool?'1':'0')}catch(e){}clrLabel();if(G.hm)hmFull();draw()};
 function tgl(id,k,get,set){const b=$(id);b.setAttribute('aria-pressed',get());b.onclick=()=>{set(!get());b.setAttribute('aria-pressed',get());try{localStorage.setItem('tnc640:'+k,get()?'1':'0')}catch(e){}draw()}}
 tgl('ctr','showC',()=>showC,v=>showC=v);tgl('tgS','showS',()=>showS,v=>showS=v);tgl('tgP','showP2',()=>showP,v=>showP=v);tgl('tgR','showR',()=>showR,v=>{showR=v;fitView()});
 $('prog').addEventListener('input',e=>{prog=+e.target.value/1000;stopPlay();draw()});

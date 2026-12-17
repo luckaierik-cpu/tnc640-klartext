@@ -323,7 +323,7 @@ function simulate(blocks,toolTable,opt){
     const pts=ptsP.map(p=>toM({x:p[0],y:p[1],z:p[2]}));
     if(!allKnown()){return null}
     const mir=(S.tr.mx*S.tr.my)<0?-1:1;
-    const mv={k:kind,pts,i,F:kind==='r'||kind==='cr'?0:S.F,R:S.tR,R2:S.tR2,tool:S.tool,rc:(kind==='r'||kind==='f')?S.rc:'R0',mir};
+    const mv={k:kind,pts,i,F:kind==='r'||kind==='cr'?0:S.F,R:S.tR,R2:S.tR2,cone:S.tCone||0,tool:S.tool,rc:(kind==='r'||kind==='f')?S.rc:'R0',mir};
     if(ptsP.arc){const c=toM({x:ptsP.arc.cx,y:ptsP.arc.cy,z:0});mv.arc={c:[c[0],c[1]],sw:ptsP.arc.sw*mir}}
     if(kind==='f'&&!S.spindle&&S.tool!==null)W(i,'Posuv do materiálu bez zapnutého vretena (M3/M4)');
     if(kind==='f'&&S.F<=0)E(i,'Nie je zadaný posuv F');
@@ -536,6 +536,14 @@ function simulate(blocks,toolTable,opt){
   }
   function atZ(els,z){return els.map(e=>({pts:e.pts.map(p=>[p[0],p[1],z]),arc:e.arc}))}
   function loopPts(out){const p=[];for(const o of out)for(const q2 of o)p.push(q2);return p}
+  function scanFill(poly,s,z){// riadkové vyplnenie uzavretého polygónu (párové priesečníky), zigzag
+    let y0=Infinity,y1=-Infinity;for(const q of poly){y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+    if(!(y1-y0>1e-3))return[];const n=Math.max(1,Math.ceil((y1-y0)/s)),out=[];let dir=1;
+    for(let k=0;k<n;k++){const y=y0+(k+0.5)*(y1-y0)/n,xs=[];
+      for(let m=1;m<poly.length;m++){const p=poly[m-1],q=poly[m];if((p[1]<=y&&q[1]>y)||(q[1]<=y&&p[1]>y))xs.push(p[0]+(y-p[1])*(q[0]-p[0])/(q[1]-p[1]))}
+      xs.sort((u,v)=>u-v);const segs=[];for(let m=0;m+1<xs.length;m+=2)if(xs[m+1]-xs[m]>1e-3)segs.push([xs[m],xs[m+1]]);
+      if(dir<0)segs.reverse();for(const g of segs){const a=dir>0?g[0]:g[1],b=dir>0?g[1]:g[0];out.push([a,y,z],[b,y,z])}dir=-dir}
+    return out}
   function area(p){let A=0;for(let k=1;k<p.length;k++)A+=p[k-1][0]*p[k][1]-p[k][0]*p[k-1][1];return A/2}
   function runSL(cyc,x,y,i){
     const n=cyc.n;const R=S.tR||0;const add=(k,p)=>{if(p.length>1)push(k,p,i)};
@@ -575,9 +583,16 @@ function simulate(blocks,toolTable,opt){
           const r0=offsetChain(atZ(c.els,z),side*base,true);const p0=loopPts(r0.out);
           if(r0.bad.length){E(i,'Nástroj je príliš veľký pre kontúru LBL '+S.sl14[k]);break}
           loops.push(p0);
-          if(pocket&&n===22||pocket&&n===23){let dd=base+ovl,A0=Math.abs(area(p0)),sg=Math.sign(area(p0));
-            for(let m=0;m<60;m++){const r1=offsetChain(atZ(c.els,z),side*dd,true);if(r1.bad.length)break;const p1=loopPts(r1.out);const a1=area(p1);
-              if(Math.sign(a1)!==sg||Math.abs(a1)>=A0||Math.abs(a1)<ovl*ovl)break;loops.push(p1);A0=Math.abs(a1);dd+=ovl}
+          if(pocket&&n===22||pocket&&n===23){let dd=base+ovl,A0=Math.abs(area(p0)),sg=Math.sign(area(p0)),lastD=base;
+            const tryD=d=>{const r1=offsetChain(atZ(c.els,z),side*d,true);if(r1.bad.length)return null;const p1=loopPts(r1.out);const a1=area(p1);
+              if(Math.sign(a1)!==sg||Math.abs(a1)>=A0||Math.abs(a1)<1e-6)return null;return{p:p1,a:Math.abs(a1)}};
+            let lastP=p0,fail=false;
+            for(let m=0;m<120;m++){const t=tryD(dd);if(!t){fail=true;break}loops.push(t.p);lastP=t.p;A0=t.a;lastD=dd;dd+=ovl}
+            if(fail){// posledný platný odstup nájdeme pozvoľna (delením intervalu), aby po ňom neostal ostrovček
+              let lo=lastD,hi=dd,best=null;for(let q=0;q<10;q++){const mid=(lo+hi)/2;const t=tryD(mid);if(t){lo=mid;best=t}else hi=mid}
+              if(best&&lo-lastD>0.5){loops.push(best.p);lastP=best.p}}
+            // zvyšok vnútri poslednej slučky (kde sa už odstup nedá zmenšovať) sa vyberie riadkovaním, aby v strede nezostal ostrovček
+            {const fp=scanFill(lastP,ovl,z);if(fp.length>1)loops.push(fp)}
             loops.reverse()}
           for(const lp of loops)go(lp)}
       })}
@@ -687,6 +702,7 @@ function simulate(blocks,toolTable,opt){
         if(n.DR)R+=val(sv(n.DR),Q)||0;S.tR=R;
         let R2=tt?(+String(tt.r2||0).replace(',','.')||0):(def&&def.R2?+def.R2:0);if(n.DR2)R2+=val(sv(n.DR2),Q)||0;
         if(R2<0)R2=0;if(R2>R+1e-9&&R>0){W(i,'Rádius rohu R2 ('+fnum(R2)+') je väčší ako polomer R – simulácia použije R2 = R');R2=R}S.tR2=R2;
+        S.tCone=0;{const ang=tt?+String(tt.a||0).replace(',','.'):0;if(ang>0&&ang<180)S.tCone=1/Math.tan(ang*Math.PI/360)}// uhol hrotu (zahlbovač/navrtávač) -> kužeľový model
         if(n.F){const f=val(sv(n.F),Q);if(!isNaN(f))S.F=f}
         if(n.S&&!(val(sv(n.S),Q)>0))E(i,'Otáčky S musia byť kladné');
         S.spindle=false;
@@ -840,21 +856,26 @@ function toAscii(t){return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').rep
 function exportFile(blocks){return toAscii(exportText(blocks)).replace(/\r?\n/g,'\r\n')}
 /* úber materiálu do výškovej mapy: nástroj s polomerom R a rádiusom rohu R2 (0 = valcová, R2=R guľová)
    hm={nx,ny,x0,y0,hx,hy,bot,top,z:Float32Array}; vracia [i0,i1,j0,j1] zmenenej oblasti alebo null */
-function hmStamp(hm,a,b,R,R2){if(!(R>0)||Math.min(a[2],b[2])>=hm.top-1e-6)return null;R2=Math.max(0,Math.min(R2||0,R));const rc=R-R2;
+function hmStamp(hm,a,b,R,R2,cone){if(!(R>0)||Math.min(a[2],b[2])>=hm.top-1e-6)return null;cone=cone>0?cone:0;if(cone)R2=R;R2=Math.max(0,Math.min(R2||0,R));const rc=R-R2;
   const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],L2=dx*dx+dy*dy,RR=R*R,rc2=rc*rc;
-  const i0=Math.max(0,Math.ceil((Math.min(a[0],b[0])-R-hm.x0)/hm.hx)),i1=Math.min(hm.nx,Math.floor((Math.max(a[0],b[0])+R-hm.x0)/hm.hx));
-  const j0=Math.max(0,Math.ceil((Math.min(a[1],b[1])-R-hm.y0)/hm.hy)),j1=Math.min(hm.ny,Math.floor((Math.max(a[1],b[1])+R-hm.y0)/hm.hy));
+  // valcová fréza: hrana sa vyhladzuje podielom pokrytia bunky (výška uzla = top − pokrytie·(top − dno)), takže stena leží presne, nie po mriežke
+  const hh=Math.max(hm.hx,hm.hy),aa=R2===0,top=hm.top,Rx=aa?R+hh:R;
+  const i0=Math.max(0,Math.ceil((Math.min(a[0],b[0])-Rx-hm.x0)/hm.hx)),i1=Math.min(hm.nx,Math.floor((Math.max(a[0],b[0])+Rx-hm.x0)/hm.hx));
+  const j0=Math.max(0,Math.ceil((Math.min(a[1],b[1])-Rx-hm.y0)/hm.hy)),j1=Math.min(hm.ny,Math.floor((Math.max(a[1],b[1])+Rx-hm.y0)/hm.hy));
   if(i0>i1||j0>j1)return null;let hit=false;const Z=hm.z,bot=hm.bot,nx1=hm.nx+1;
   // výška spodnej plochy nástroja nad hrotom vo vzdialenosti d od osi
-  const prof=d=>d<=rc?0:R2-Math.sqrt(Math.max(0,R2*R2-(d-rc)*(d-rc)));
+  const prof=cone?(d=>d*cone):(d=>d<=rc?0:R2-Math.sqrt(Math.max(0,R2*R2-(d-rc)*(d-rc))));// kužeľ: výška plášťa nad hrotom = d·cone
   for(let j=j0;j<=j1;j++){const ey=hm.y0+j*hm.hy-a[1];for(let i=i0;i<=i1;i++){const ex=hm.x0+i*hm.hx-a[0];let z=Infinity;
-    if(L2<1e-12){const d2=ex*ex+ey*ey;if(d2>RR)continue;z=Math.min(a[2],b[2])+(R2>0?prof(Math.sqrt(d2)):0)}
+    if(L2<1e-12){const d2=ex*ex+ey*ey;if(d2>RR&&!aa)continue;z=Math.min(a[2],b[2])+(R2>0&&d2<=RR?prof(Math.sqrt(d2)):0)}
     else{const ed=ex*dx+ey*dy,ee=ex*ex+ey*ey;
       // plochá časť (polomer rc): najnižší bod intervalu, kde je bod pod plochým čelom
       if(rc>0){const dis=ed*ed-L2*(ee-rc2);if(dis>=0){const sq=Math.sqrt(dis);let t0=(ed-sq)/L2,t1=(ed+sq)/L2;if(t1>=0&&t0<=1){t0=Math.max(0,t0);t1=Math.min(1,t1);z=a[2]+dz*(dz>0?t0:t1)}}}
       if(R2>0){// zaoblená časť: najbližší bod osi dráhy
         let t=ed/L2;t=t<0?0:t>1?1:t;const px=ex-t*dx,py=ey-t*dy,d2=px*px+py*py;if(d2<=RR){const zz=a[2]+dz*t+prof(Math.sqrt(d2));if(zz<z)z=zz}}
-      if(z===Infinity)continue}
-    if(z<bot)z=bot;const k=j*nx1+i;if(z<Z[k]){Z[k]=z;hit=true}}}
+      if(z===Infinity&&!aa)continue}
+    let cv=1;
+    if(aa){let t=L2<1e-12?0:(ex*dx+ey*dy)/L2;t=t<0?0:t>1?1:t;const px=ex-t*dx,py=ey-t*dy,dm=Math.sqrt(px*px+py*py);
+      if(dm>R+0.5*hh)continue;cv=(R-dm)/hh+0.5;if(cv>=1)cv=1;else if(cv<0.02)continue;if(z===Infinity)z=a[2]+dz*t}
+    if(z<bot)z=bot;if(cv<1)z=top-cv*(top-z);const k=j*nx1+i;if(z<Z[k]-1e-9){Z[k]=z;if(hm.own)hm.own[k]=hm.oid;hit=true}}}
   return hit?[i0,i1,j0,j1]:null}
-if(typeof module!=='undefined')module.exports={parsePNT,exportPNT,hmStamp,dmEncode,patPoints,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};
+if(typeof module!=='undefined')module.exports={hmStamp,parsePNT,exportPNT,hmStamp,dmEncode,patPoints,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};

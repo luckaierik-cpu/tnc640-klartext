@@ -276,6 +276,7 @@ const MANG={224:'pat',276:'sl',1400:'probe',1401:'probe',1402:'probe',1404:'prob
 for(const n in MAN){const[name,qs]=MAN[n];const c=CY[n]||(CY[n]={g:MANG[n]||'special'});c.n=name;c.q=qs.map(x=>x[0]);c.c={};
   for(const[k,d,cm]of qs){if(!QD[k])QD[k]=[cm,QSK[k]||'',d];else if(QD[k][0].toUpperCase()!==cm.toUpperCase())c.c[k]=cm}}
 QD.S501[2]='"TNC 640"';
+CY[1410].d={1100:10,1101:0,1102:-5,1103:60,1104:0,1105:-5,372:2};CY[1420].d={1100:10,1101:10,1102:0,1103:90,1104:10,1105:0,1106:50,1107:70,1108:0,372:-3};CY[1411].d={1100:20,1101:20,1102:-5,1116:10,1103:80,1104:20,1105:-5,1117:10};
 const OLD={7:'DATUM SHIFT',8:'MIRROR IMAGE',9:'DWELL TIME',10:'ROTATION',11:'SCALING',12:'PGM CALL',13:'ORIENTATION',14:'CONTOUR',19:'WORKING PLANE',26:'AXIS-SPECIFIC SCALING',32:'TOLERANCE'};
 const qKey=q=>String(q);
 const qDef=(c,q)=>(CY[c]&&CY[c].d&&CY[c].d[q]!==undefined)?CY[c].d[q]:(QD[q]?QD[q][2]:0);

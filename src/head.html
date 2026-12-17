@@ -12,9 +12,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#fff;--ink:#0b0d14;--pale:#eef2ff;--pale2:#f6f8ff;--line:#d3daf3;--mut:#566079;--cob:#1240e0;--cobk:#fff;--feed:#1240e0;--rap:#8a93ab;--cyc:#00968f;--acc:#ff4a17;--err:#d6102b;--warn:#b86a00;--selbg:#dfe6ff;--runbg:#fff1d6;--cv1:#ffffff;--cv2:#e6ebf6}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0a0d18;--ink:#e7eaf6;--pale:#121a36;--pale2:#0e1429;--line:#243058;--mut:#98a2c4;--cob:#2f5bff;--feed:#7d9bff;--rap:#5d6787;--cyc:#2fd1c4;--err:#ff5d6e;--warn:#ffb648;--selbg:#1c2b63;--runbg:#3a2a0c;--cv1:#141b33;--cv2:#070a14}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#0a0d18;--ink:#e7eaf6;--pale:#121a36;--pale2:#0e1429;--line:#243058;--mut:#98a2c4;--cob:#2f5bff;--feed:#7d9bff;--rap:#5d6787;--cyc:#2fd1c4;--err:#ff5d6e;--warn:#ffb648;--selbg:#1c2b63;--runbg:#3a2a0c;--cv1:#141b33;--cv2:#070a14}
+:root{color-scheme:light;--bg:#fff;--ink:#0b0d14;--pale:#eef2ff;--pale2:#f6f8ff;--line:#d3daf3;--mut:#566079;--cob:#1240e0;--cobk:#fff;--feed:#1240e0;--rap:#8a93ab;--cyc:#00968f;--acc:#ff4a17;--err:#d6102b;--warn:#b86a00;--selbg:#dfe6ff;--runbg:#fff1d6;--cv1:#ffffff;--cv2:#e6ebf6;--prb:#c026d3}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0a0d18;--ink:#e7eaf6;--pale:#121a36;--pale2:#0e1429;--line:#243058;--mut:#98a2c4;--cob:#2f5bff;--feed:#7d9bff;--rap:#5d6787;--cyc:#2fd1c4;--err:#ff5d6e;--warn:#ffb648;--selbg:#1c2b63;--runbg:#3a2a0c;--cv1:#141b33;--cv2:#070a14;--prb:#f07cff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a0d18;--ink:#e7eaf6;--pale:#121a36;--pale2:#0e1429;--line:#243058;--mut:#98a2c4;--cob:#2f5bff;--feed:#7d9bff;--rap:#5d6787;--cyc:#2fd1c4;--err:#ff5d6e;--warn:#ffb648;--selbg:#1c2b63;--runbg:#3a2a0c;--cv1:#141b33;--cv2:#070a14;--prb:#f07cff}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -215,7 +215,7 @@ h3{font:600 14px/1.2 "Space Grotesk",Inter,sans-serif;margin:12px 10px 6px;color
       <div class="seg" role="group" aria-label="Zobraziť"><button id="tgS" aria-pressed="true" title="Obrobok s úberom materiálu">Obrobok</button><button id="tgP" aria-pressed="true" title="Dráhy nástroja">Dráhy</button><button id="ctr" aria-pressed="true" title="Dráha stredu nástroja s korekciou RL/RR">Stred</button></div>
     </div>
     <div class="cv" id="cv"><canvas id="gl" hidden></canvas><canvas id="cnv"></canvas>
-      <div class="lg"><span><i style="border-color:var(--feed)"></i>posuv</span><span><i style="border-top-style:dashed;border-color:var(--rap)"></i>rýchloposuv</span><span><i style="border-color:var(--cyc)"></i>cyklus</span><span><i style="border-color:var(--acc);border-top-width:3px"></i>vybraný blok</span><span><i style="border-top-style:dotted;border-color:var(--mut)"></i>kontúra</span></div>
+      <div class="lg"><span><i style="border-color:var(--feed)"></i>posuv</span><span><i style="border-top-style:dashed;border-color:var(--rap)"></i>rýchloposuv</span><span><i style="border-color:var(--cyc)"></i>cyklus</span><span><i style="border-color:var(--prb)"></i>snímanie</span><span><i style="border-color:var(--acc);border-top-width:3px"></i>vybraný blok</span><span><i style="border-top-style:dotted;border-color:var(--mut)"></i>kontúra</span></div>
       <div class="now" id="now"></div>
     </div>
     <div class="play">
@@ -237,4 +237,4 @@ h3{font:600 14px/1.2 "Space Grotesk",Inter,sans-serif;margin:12px 10px 6px;color
   <div class="sh-f" id="shF"></div>
 </div></div>
 <div class="toast" id="toast" role="status"></div>
-<input type="file" id="file" accept=".h,.H,.txt,.nc" hidden>
+<input type="file" id="file" accept=".h,.H,.pnt,.PNT,.txt,.nc" hidden>

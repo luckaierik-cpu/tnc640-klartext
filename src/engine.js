@@ -89,6 +89,7 @@ function parse(block){
     for(const ln of lines.slice(1)){const l=ln.replace(/~\s*$/,'').trim();if(!l)continue;
       const k=/^Q(S?\d+)\s*=\s*("[^"]*"|[^;]*?)\s*(?:;(.*))?$/i.exec(l);if(k){q[k[1].toUpperCase()]=k[2].trim();qc[k[1].toUpperCase()]=(k[3]||'').trim()}else bad.push(l)}
     return Object.assign(N,{t:'cycdef',probe:m[1]==='TCH PROBE',n:+m[2],name:m[3],q,qc,bad})}
+  if((m=/^SEL PATTERN\s+"([^"]+)"\s*$/i.exec(code))){const f=m[1];const base=f.split(/[\\\/:]/).pop().replace(/\.PNT$/i,'').toUpperCase();return Object.assign(N,{t:'selpat',file:f,base})}
   if(/^PATTERN DEF\b/.test(u)){
     const body=(u.replace(/^PATTERN DEF/,'')+' '+lines.slice(1).map(l=>l.replace(/~\s*$/,'')).join(' ')).toUpperCase();const items=[];const bad=[];
     const re=/(POS|ROW|PAT|FRAME|CIRC|PITCHCIRC)(\d)\s*\(([^)]*)\)/g;let k,rest=body;
@@ -160,6 +161,24 @@ function patPoints(items,Q){const pts=[];const g=(a,k,d)=>a[k]?val(sv(a[k].v),Q)
     else{const cx=g(a,'X',0),cy=g(a,'Y',0),R=g(a,'D',0)/2,n=Math.round(g(a,'NUM',1)),st=g(a,'START',0),z=g(a,'Z',0);const step=it.k==='CIRC'?360/Math.max(1,n):g(a,'STEP',0);
       for(let k=0;k<n;k++){const an=(st+k*step)*rad;pts.push({x:cx+R*Math.cos(an),y:cy+R*Math.sin(an),z})}}}
   return pts}
+/* ---- tabuľky bodov .PNT ---- */
+function parsePNT(txt,fallbackName){const L=txt.replace(/\r/g,'').split('\n');let name=fallbackName||'TAB',unit='MM',hdr=null,cols=[];const rows=[];
+  for(const raw of L){const l=raw.replace(/\s+$/,'');if(!l.trim())continue;let m;
+    if((m=/^\s*BEGIN\s+(\S+?)\s*(?:\.PNT)?\s+(MM|INCH)\b/i.exec(l))){name=m[1].replace(/\.PNT$/i,'');unit=m[2].toUpperCase();continue}
+    if(/^\s*\[END\]/i.test(l))break;
+    if(!hdr&&/^\s*NR\b/i.test(l)){hdr=l;const re=/\S+/g;let k;while((k=re.exec(l)))cols.push({n:k[0].toUpperCase(),s:k.index});continue}
+    if(!hdr)continue;
+    // pevné stĺpce podľa hlavičky, inak oddelené medzerami
+    let o={};cols.forEach((c,j)=>{o[c.n]=l.slice(c.s,j+1<cols.length?cols[j+1].s:undefined).trim()});
+    const num=v=>v===''||/^[+-]?[\d.]+$/.test(v);
+    if(!['X','Y','Z'].every(k=>o[k]===undefined||num(o[k]))){o={};const t=l.trim().split(/\s+/);cols.forEach((c,j)=>o[c.n]=t[j]||'')}
+    rows.push({x:o.X||'',y:o.Y||'',z:o.Z||'',fade:o.FADE||'',clamp:o.CLAMP||''})}
+  return{name:name.toUpperCase(),unit,rows}}
+function exportPNT(t){const f=v=>{v=String(v==null?'':v).trim().replace(',','.');if(v==='')return '';const n=+v;return isNaN(n)?v:(n<0?'-':'+')+fnum(Math.abs(n)).replace(/^\+/,'')};
+  const pad=(v,w)=>String(v).padEnd(w,' ');
+  const out=['BEGIN '+t.name+'.PNT '+(t.unit||'MM'),pad('NR',10)+pad('X',16)+pad('Y',16)+pad('Z',16)+pad('FADE',6)+'CLAMP'];
+  t.rows.forEach((r,k)=>out.push((pad(k,10)+pad(f(r.x),16)+pad(f(r.y),16)+pad(f(r.z),16)+pad(/^Y/i.test(r.fade||'')?'Y':'',6)+f(r.clamp)).replace(/\s+$/,'')));
+  out.push('[END]');return toAscii(out.join('\r\n')+'\r\n')}
 function importText(txt){
   const out=[];let cont=false,inCyc=false;
   for(let raw of txt.replace(/\r/g,'').split('\n')){
@@ -564,6 +583,53 @@ function simulate(blocks,toolTable,opt){
       })}
     add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ]]);S.P.z=clrZ;return true
   }
+  /* ---- snímacie cykly: schematické pohyby sondy podľa menovitej geometrie ---- */
+  function probeSim(n,i){
+    const c={n:n.n,q:n.q};const g=k=>{if(n.q[k]!==undefined)return qv(c,k);const sv0=n.q['S'+k];if(sv0!==undefined){const m=/^"?\s*([+-]?[\d.]+)/.exec(sv0);if(m)return +m[1]}return qDef(n.n,k)};
+    const r=S.tR>0?S.tR:1;const clrH=g(260);const sc=g(320)+2;const rad=Math.PI/180;
+    const T=[];// {p:[x,y,z] bod na povrchu, d:[dx,dy,dz] smer snímania, o: objekt, arc}
+    const dirQ=q=>{const a=Math.abs(Math.round(q))||1,sg=q<0?-1:1;return a===1?[sg,0,0]:a===2?[0,sg,0]:[0,0,sg]};
+    const circle=(cx,cy,z,D,hole,num,a0,len,o)=>{num=Math.max(1,Math.round(num));const st=Math.abs(len)>=360-1e-9?len/num:(num>1?len/(num-1):0);
+      for(let k=0;k<num;k++){const a=(a0+k*st)*rad,u=[Math.cos(a),Math.sin(a),0];T.push({p:[cx+D/2*u[0],cy+D/2*u[1],z],d:hole?u:[-u[0],-u[1],0],o,cc:[cx,cy],R:D/2,hole})}};
+    let mode;// 'meas' = presuny vo výške merania, 'pt' = bezpečná výška pri každom bode, 'obj', 'cyc'
+    const nn=n.n;
+    if(nn<1000){mode=g(301)?'pt':'meas';
+      if(nn===400){const ax=g(272)===2?[0,1,0]:[1,0,0],sg=g(267)<0?-1:1,d=[ax[0]*sg,ax[1]*sg,0],z=g(261);T.push({p:[g(263),g(264),z],d,o:0},{p:[g(265),g(266),z],d,o:0})}
+      else if(nn===410||nn===411){const cx=g(321),cy=g(322),a=g(323)/2,b=g(324)/2,z=g(261),f=nn===410?1:-1;
+        T.push({p:[cx-a,cy,z],d:[-f,0,0],o:0},{p:[cx,cy-b,z],d:[0,-f,0],o:0},{p:[cx+a,cy,z],d:[f,0,0],o:0},{p:[cx,cy+b,z],d:[0,f,0],o:0})}
+      else if(nn===412||nn===413){const num=g(423)||4;const st=g(247)||360/num;circle(g(321),g(322),g(261),g(262),nn===412,num,g(325),st*num>=360-1e-9?360:st*(num-1),0);if(g(365)===1&&!g(301))mode='arc'}
+      else if(nn===417){T.push({p:[g(263),g(264),g(294)],d:[0,0,-1],o:0})}
+      if((nn>=410&&nn<=413)&&g(381)===1)T.push({p:[g(382),g(383),g(384)],d:[0,0,-1],o:1,up:true})}
+    else{const m=g(1125);mode=m===2?'pt':m===1?'obj':m===0?'cyc':'none';
+      const P1=[g(1100),g(1101),g(1102)],P2=[g(1103),g(1104),g(1105)],P3=[g(1106),g(1107),g(1108)];
+      if(nn===1400)T.push({p:P1,d:dirQ(g(372)),o:0});
+      else if(nn===1410){const d=dirQ(g(372));T.push({p:P1,d,o:0},{p:P2,d,o:0})}
+      else if(nn===1420){const d=dirQ(g(372));T.push({p:P1,d,o:0},{p:P2,d,o:0},{p:P3,d,o:0})}
+      else if(nn===1401)circle(P1[0],P1[1],P1[2],g(1116),g(1115)!==1,g(423),g(325),g(1119),0);
+      else if(nn===1402){circle(P1[0],P1[1],P1[2],g(1116),false,g(423),g(325),g(1119),0);T.push({p:[P1[0],P1[1],P1[2]+g(1116)/2],d:[0,0,-1],o:0})}
+      else if(nn===1404){const a=g(1114)*rad,v=[-Math.sin(a),Math.cos(a),0],w=g(1113)/2,slot=g(1115)!==1;
+        for(const sg of[-1,1])T.push({p:[P1[0]+sg*w*v[0],P1[1]+sg*w*v[1],P1[2]],d:slot?[sg*v[0],sg*v[1],0]:[-sg*v[0],-sg*v[1],0],o:0})}
+      else if(nn===1411){const t=g(1115);circle(P1[0],P1[1],P1[2],g(1116),t===0||t===2,g(423),g(325),g(1119),0);circle(P2[0],P2[1],P2[2],g(1117),t===0||t===3,g(423),g(325),g(1119),1)}
+      else if(nn===1412||nn===1416){if(g(1139)!==3)W(i,'Snímanie v rovine YZ/ZX sa zobrazuje zjednodušene v XY');
+        const line=(a,sg,d1,d2,o)=>{a*=rad;const u=[Math.cos(a),Math.sin(a)],pd=[Math.cos(a+sg*Math.PI/2),Math.sin(a+sg*Math.PI/2),0];for(const d of[d1,d2])T.push({p:[P1[0]+d*u[0],P1[1]+d*u[1],P1[2]],d:pd,o})};
+        line(g(1130),g(1131)<0?-1:1,g(1132),g(1133),0);if(nn===1416)line(g(1134),g(1135)<0?-1:1,g(1136),g(1137),1)}}
+    if(!T.length)return;
+    if(!allKnown()){S.known={x:true,y:true,z:true};const s0=T[0];S.P={x:s0.p[0],y:s0.p[1],z:Math.max(clrH,s0.p[2]+20)}}
+    const mv=(kind,a,b)=>{const m=push(kind,[a,b],i);if(m)m.probe=true;S.P={x:b[0],y:b[1],z:b[2]}};
+    const cur=()=>[S.P.x,S.P.y,S.P.z];
+    const up=z=>{if(S.P.z<z-1e-9)mv('pr',cur(),[S.P.x,S.P.y,z])};
+    if(mode!=='none')up(clrH);
+    T.forEach((t,k)=>{const ctr=[t.p[0]-t.d[0]*r,t.p[1]-t.d[1]*r,t.p[2]-t.d[2]*r];const st=[ctr[0]-t.d[0]*sc,ctr[1]-t.d[1]*sc,ctr[2]-t.d[2]*sc];
+      const prev=T[k-1];const newObj=prev&&prev.o!==t.o;
+      if(k>0&&(mode==='pt'||(mode==='obj'&&newObj)||t.up||prev.up))up(clrH);
+      if(k>0&&mode==='arc'&&t.cc&&prev.cc&&S.P.z<=st[2]+1e-6){// presun po oblúku vo výške merania
+        const R0=Math.hypot(S.P.x-t.cc[0],S.P.y-t.cc[1]);let a0=Math.atan2(S.P.y-t.cc[1],S.P.x-t.cc[0]),a1=Math.atan2(st[1]-t.cc[1],st[0]-t.cc[0]);if(a1<a0)a1+=2*Math.PI;
+        const N=Math.max(2,Math.ceil((a1-a0)/(10*rad)));let p0=cur();for(let j=1;j<=N;j++){const a=a0+(a1-a0)*j/N;const p1=[t.cc[0]+R0*Math.cos(a),t.cc[1]+R0*Math.sin(a),st[2]];mv('pr',p0,p1);p0=p1}}
+      else if(S.P.z>st[2]+1e-6){mv('pr',cur(),[st[0],st[1],S.P.z]);mv('pr',cur(),st)}
+      else mv('pr',cur(),st);
+      mv('p',cur(),ctr);mv('pr',cur(),st)});
+    if(mode!=='none')up(clrH)
+  }
   function callCycle(i,at){
     if(!S.cyc){E(i,'Volanie cyklu bez definície CYCL DEF');return}
     if(!S.tool&&S.tool!==0)W(i,'Volanie cyklu bez TOOL CALL');
@@ -675,7 +741,7 @@ function simulate(blocks,toolTable,opt){
       case 'appr':appr(n,i);break;
       case 'cycdef':{
         if(!CY[n.n])break;
-        if(n.probe||CY[n.n].g==='probe'){if(S.rc!=='R0')E(i,'Snímací cyklus s aktívnou korekciou '+S.rc);break}
+        if(n.probe||CY[n.n].g==='probe'){if(S.rc!=='R0')E(i,'Snímací cyklus s aktívnou korekciou '+S.rc);if(CY[n.n].g==='probe'&&n.probe)probeSim(n,i);break}
         if(CY[n.n].g==='pat'){patternCall(n,i);break}
         if(n.n===20){S.sl20={n:20,q:n.q};break}
         if(n.n===270){S.sl270={n:270,q:n.q};break}
@@ -700,10 +766,10 @@ function simulate(blocks,toolTable,opt){
         if(n.t==='ccallpos'){const t=target(n,i);const z=S.P.z;lineTo({x:t.x,y:t.y,z:Math.max(z,t.z)},i,'r');callCycle(i,{x:t.x,y:t.y,z:t.z})}
         else callCycle(i);
         if(mfun(n,i,false)==='end')ended=true;break}
-      case 'patdef':{n.bad.forEach(b=>E(i,'PATTERN DEF: neznámy údaj „'+b+'“'));if(!n.items.length)E(i,'PATTERN DEF bez definície vzoru');
+      case 'patdef':{S.patMissing=false;n.bad.forEach(b=>E(i,'PATTERN DEF: neznámy údaj „'+b+'“'));if(!n.items.length)E(i,'PATTERN DEF bez definície vzoru');
         const P0=patPoints(n.items,Q);S.pat=P0;S.patI=i;break}
       case 'ccallpat':{mfun(n,i,true);
-        if(!S.pat){E(i,'CYCL CALL PAT bez PATTERN DEF');break}
+        if(!S.pat){if(!S.patMissing)E(i,'CYCL CALL PAT bez PATTERN DEF alebo SEL PATTERN');break}
         if(!S.cyc){E(i,'CYCL CALL PAT bez definície CYCL DEF');break}
         if(S.rc!=='R0')E(i,'Cyklus sa volá s aktívnou korekciou '+S.rc+' – musí byť R0');
         if(!S.spindle)W(i,'Cyklus sa volá s vypnutým vretenom');
@@ -745,6 +811,10 @@ function simulate(blocks,toolTable,opt){
       case 'stop':{if(mfun(n,i,false)==='end')ended=true;break}
       case 'plane':{if(!n.reset){S.plane=true;W(i,'Naklopenie roviny (PLANE) sa v simulácii nezobrazuje')}else S.plane=false;break}
       case 'callpgm':W(i,'CALL PGM – volaný program sa nesimuluje');break;
+      case 'selpat':{const tb=(opt&&opt.pnt||{})[n.base];S.patI=i;
+        if(!tb){S.pat=null;S.patMissing=true;W(i,'Tabuľka bodov '+n.base+'.PNT nie je v aplikácii – pridajte ju v menu → Tabuľky bodov');break}
+        S.patMissing=false;S.pat=tb.rows.filter(r=>!/^Y/i.test(String(r.fade||''))).map(r=>({x:+r.x||0,y:+r.y||0,z:+r.z||0}));
+        if(!S.pat.length)W(i,'Tabuľka bodov '+n.base+'.PNT neobsahuje žiadne aktívne body');break}
       case 'end':ended=true;break;
     }
     }catch(e){E(i,e.message||String(e))}
@@ -759,8 +829,8 @@ function simulate(blocks,toolTable,opt){
   const seen=new Set();const out=msgs.filter(m=>{const k=m.i+m.l+m.m;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.i-b.i);
   for(const mv of moves)mv.dpts=mv.cpts||mv.pts;
   // štatistiky
-  let lf=0,lr=0,tf=0;let zmin=Infinity;for(const mv of moves){let l=0;for(let k=1;k<mv.dpts.length;k++){const a=mv.dpts[k-1],b=mv.dpts[k];l+=Math.sqrt((b[0]-a[0])**2+(b[1]-a[1])**2+(b[2]-a[2])**2);zmin=Math.min(zmin,b[2])}
-    mv.len=l;if(mv.k==='r'||mv.k==='cr')lr+=l;else{lf+=l;tf+=l/(mv.F>0?mv.F:500)}}
+  let lf=0,lr=0,tf=0;let zmin=Infinity;for(const mv of moves){let l=0;for(let k=1;k<mv.dpts.length;k++){const a=mv.dpts[k-1],b=mv.dpts[k];l+=Math.sqrt((b[0]-a[0])**2+(b[1]-a[1])**2+(b[2]-a[2])**2);if(!mv.probe)zmin=Math.min(zmin,b[2])}
+    mv.len=l;if(mv.k==='r'||mv.k==='cr'||mv.k==='pr')lr+=l;else if(mv.k==='p')tf+=l/300;else{lf+=l;tf+=l/(mv.F>0?mv.F:500)}}
   const time=tf+lr/10000+tools.length*(6/60);
   return {nodes,moves,msgs:out,stock:S.stock,tools,stats:{lf,lr,time,zmin},Q}
 }
@@ -787,4 +857,4 @@ function hmStamp(hm,a,b,R,R2){if(!(R>0)||Math.min(a[2],b[2])>=hm.top-1e-6)return
       if(z===Infinity)continue}
     if(z<bot)z=bot;const k=j*nx1+i;if(z<Z[k]){Z[k]=z;hit=true}}}
   return hit?[i0,i1,j0,j1]:null}
-if(typeof module!=='undefined')module.exports={hmStamp,dmEncode,patPoints,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};
+if(typeof module!=='undefined')module.exports={parsePNT,exportPNT,hmStamp,dmEncode,patPoints,parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};

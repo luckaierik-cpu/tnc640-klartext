@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='tnc640:v1';
-const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'}];
+const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'}];
 const SAMPLE=`0 BEGIN PGM UKAZKA MM
 1 BLK FORM 0.1 Z X+0 Y+0 Z-30
 2 BLK FORM 0.2 X+100 Y+80 Z+0
@@ -511,9 +511,9 @@ function openNew(){
       const p=newProg(nm,u,['BEGIN PGM '+nm+' '+u,'BLK FORM 0.1 Z X+0 Y+0 Z'+sgn(-z),'BLK FORM 0.2 X'+sgn(x)+' Y'+sgn(y)+' Z+0','END PGM '+nm+' '+u]);touch(p);switchTo(p.id);sel=2;hideSheet();renderAll()}}}
 function switchTo(id){st.cur=id;sel=0;undoS=[];redoS=[];saveLocal();renderAll();fitView();$('list').scrollTop=0}
 function openTools(){
-  const rows=()=>st.tools.map((t,i)=>`<tr><td><input data-ti="${i}" data-tk="t" value="${esc(t.t)}" inputmode="numeric" aria-label="Číslo"></td><td><input data-ti="${i}" data-tk="name" value="${esc(t.name)}" aria-label="Názov" autocapitalize="characters"></td><td><input data-ti="${i}" data-tk="r" value="${esc(t.r)}" inputmode="decimal" aria-label="Polomer"></td><td><input data-ti="${i}" data-tk="l" value="${esc(t.l||'')}" inputmode="decimal" aria-label="Dĺžka"></td><td><button class="ib" data-tdel="${i}" aria-label="Odstrániť"><svg viewBox="0 0 24 24" style="stroke:var(--err)"><path d="M6 6l12 12M18 6 6 18"/></svg></button></td></tr>`).join('');
-  sheetSimple('Tabuľka nástrojov',`<p class="note">Simulácia berie polomer R podľa čísla v TOOL CALL. Zodpovedá tabuľke TOOL.T na stroji – udržiavajte ju zhodnú.</p>
-   <div class="scroll"><table class="tt"><thead><tr><th style="width:16%">T</th><th>Názov</th><th style="width:18%">R</th><th style="width:18%">L</th><th style="width:48px"></th></tr></thead><tbody id="ttb">${rows()}</tbody></table></div>
+  const rows=()=>st.tools.map((t,i)=>`<tr><td><input data-ti="${i}" data-tk="t" value="${esc(t.t)}" inputmode="numeric" aria-label="Číslo"></td><td><input data-ti="${i}" data-tk="name" value="${esc(t.name)}" aria-label="Názov" autocapitalize="characters"></td><td><input data-ti="${i}" data-tk="r" value="${esc(t.r)}" inputmode="decimal" aria-label="Polomer"></td><td><input data-ti="${i}" data-tk="r2" value="${esc(t.r2||'')}" inputmode="decimal" aria-label="Rádius rohu R2" placeholder="0"></td><td><input data-ti="${i}" data-tk="l" value="${esc(t.l||'')}" inputmode="decimal" aria-label="Dĺžka"></td><td><button class="ib" data-tdel="${i}" aria-label="Odstrániť"><svg viewBox="0 0 24 24" style="stroke:var(--err)"><path d="M6 6l12 12M18 6 6 18"/></svg></button></td></tr>`).join('');
+  sheetSimple('Tabuľka nástrojov',`<p class="note">Simulácia berie polomer R podľa čísla v TOOL CALL. R2 je rádius rohu: 0 = valcová fréza, R2 = R guľová, medzi tým rádiusová (torická). Zodpovedá tabuľke TOOL.T na stroji – udržiavajte ju zhodnú.</p>
+   <div class="scroll"><table class="tt"><thead><tr><th style="width:13%">T</th><th>Názov</th><th style="width:15%">R</th><th style="width:15%">R2</th><th style="width:15%">L</th><th style="width:48px"></th></tr></thead><tbody id="ttb">${rows()}</tbody></table></div>
    <button class="btn" id="tAdd" style="margin-top:10px;width:100%">Pridať nástroj</button>`,`<div class="btns"><button class="btn pri" data-close>Hotovo</button></div>`);
   sheetCb=e=>{const t=e.target.closest('button');if(!t)return;
     if(t.id==='tAdd'){const mx=st.tools.reduce((m,x)=>Math.max(m,+x.t||0),0);st.tools.push({t:String(mx+1),name:'',r:'5',l:''});toolsChanged();$('ttb').innerHTML=rows();return}
@@ -547,7 +547,7 @@ function openHelp(){sheetSimple('Pomoc',`<div class="help">
 <p><b>Text:</b> režim Text zobrazí celý súbor .H – môžete písať, vkladať a kopírovať. Zmeny sa prevezmú po opustení poľa.</p>
 <p><b>Simulácia:</b> 3D ťahom otáčate, v pohľadoch XY/XZ/YZ posúvate, dvoma prstami alebo kolieskom zoomujete. Ťuknutím na dráhu sa vyberie blok. Prehrávanie ukáže postup obrábania.</p>
 <p><b>Offline a inštalácia:</b> na adrese GitHub Pages sa aplikácia po prvom otvorení uloží do zariadenia a funguje aj bez internetu, vrátane 3D. V Chrome na Androide zvoľte v menu ⋮ „Pridať na plochu“ alebo „Inštalovať aplikáciu“, na iPhone v Safari Zdieľať → „Pridať na plochu“. Nová verzia sa stiahne automaticky pri otvorení so signálom.</p>
-<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150) – guľové/rádiusové frézy, podrezania a bočné nástroje sa nemodelujú. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
+<p><b>Obrobok:</b> polotovar z BLK FORM sa zobrazuje ako teleso, z ktorého sa odoberá materiál podľa skutočnej dráhy stredu nástroja (valcová fréza s polomerom z tabuľky). Farba udáva hĺbku (svetlá = plytko, tmavá = hlboko). Ide o výškovú mapu s rozlíšením 1/230 dlhšej strany polotovaru (na mobile 1/150) – guľové a rádiusové frézy sa modelujú podľa R2 z tabuľky (pri strmých rampách približne); podrezania a bočné nástroje nie. Prepínače Obrobok / Dráhy / Stred skrývajú jednotlivé vrstvy.</p>
 <p><b>Kontrola:</b> chyby syntaxe, chýbajúce parametre, rýchloposuv do materiálu, cyklus s aktívnou korekciou, nedefinované LBL a pod. Ťuknutím skočíte na blok.</p>
 <p><b>Korekcia RL/RR:</b> s prepínačom <kbd>Stred nástroja</kbd> sa kreslí dráha stredu nástroja (ekvidištanta) – vonkajšie rohy s prechodovým oblúkom, vnútorné rohy v priesečníku. Bodkovane je naprogramovaná kontúra. Porušenie kontúry (nástroj väčší ako prvok) sa hlási v Kontrole.</p>
 <p><b>Obmedzenia simulácie:</b> RND/CHF sa presne kreslia len medzi priamkami; PLANE, cyklus 19, PATTERN DEF, gravírovanie a FK programovanie sa graficky nezobrazujú; cykly (najmä SL a závitové) sa kreslia zjednodušene. Snímacie cykly sa len kontrolujú.</p>
@@ -724,27 +724,17 @@ function buildScene(){const T=window.THREE;G.sim=sim;
   G.hm=hm;hmFull();}
 function hmFull(){const hm=G.hm;hm.d=[0,hm.nx,0,hm.ny];hmFlush()}
 function hmDirty(i0,i1,j0,j1){const hm=G.hm;if(!hm.d)hm.d=[i0,i1,j0,j1];else{hm.d[0]=Math.min(hm.d[0],i0);hm.d[1]=Math.max(hm.d[1],i1);hm.d[2]=Math.min(hm.d[2],j0);hm.d[3]=Math.max(hm.d[3],j1)}}
-function stampSeg(a,b,R){const hm=G.hm;if(Math.min(a[2],b[2])>=hm.top-1e-6)return;
-  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],L2=dx*dx+dy*dy,R2=R*R;
-  const i0=Math.max(0,Math.ceil((Math.min(a[0],b[0])-R-hm.x0)/hm.hx)),i1=Math.min(hm.nx,Math.floor((Math.max(a[0],b[0])+R-hm.x0)/hm.hx));
-  const j0=Math.max(0,Math.ceil((Math.min(a[1],b[1])-R-hm.y0)/hm.hy)),j1=Math.min(hm.ny,Math.floor((Math.max(a[1],b[1])+R-hm.y0)/hm.hy));
-  if(i0>i1||j0>j1)return;let hit=false;const Z=hm.z,bot=hm.bot,nx1=hm.nx+1;
-  for(let j=j0;j<=j1;j++){const ey=hm.y0+j*hm.hy-a[1];for(let i=i0;i<=i1;i++){const ex=hm.x0+i*hm.hx-a[0];let z;
-    if(L2<1e-12){if(ex*ex+ey*ey>R2)continue;z=Math.min(a[2],b[2])}
-    else{const ed=ex*dx+ey*dy,ee=ex*ex+ey*ey,dis=ed*ed-L2*(ee-R2);if(dis<0)continue;const sq=Math.sqrt(dis);let t0=(ed-sq)/L2,t1=(ed+sq)/L2;if(t1<0||t0>1)continue;
-      t0=Math.max(0,t0);t1=Math.min(1,t1);z=a[2]+dz*(dz>0?t0:t1)}
-    if(z<bot)z=bot;const k=j*nx1+i;if(z<Z[k]){Z[k]=z;hit=true}}}
-  if(hit)hmDirty(i0,i1,j0,j1)}
-function stampPts(D,R,f){// f = podiel dĺžky (0..1)
+function stampSeg(a,b,R,R2){const d=hmStamp(G.hm,a,b,R,R2);if(d)hmDirty(d[0],d[1],d[2],d[3])}
+function stampPts(D,R,f,R2){// f = podiel dĺžky (0..1)
   let L=0;for(let k=1;k<D.length;k++)L+=Math.hypot(D[k][0]-D[k-1][0],D[k][1]-D[k-1][1],D[k][2]-D[k-1][2]);let rem=f>=1?Infinity:L*f;
   const maxL=Math.max(3*R,4*G.hm.hx);
   for(let k=1;k<D.length&&rem>0;k++){let a=D[k-1],b=D[k];const l=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     if(l>rem){const t=rem/l;b=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t]}rem-=l;
     const ll=Math.min(l,Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));const n=Math.max(1,Math.ceil(ll/maxL));
-    for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;stampSeg([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0,a[2]+(b[2]-a[2])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1,a[2]+(b[2]-a[2])*t1],R)}}}
+    for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;stampSeg([a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0,a[2]+(b[2]-a[2])*t0],[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1,a[2]+(b[2]-a[2])*t1],R,R2)}}}
 function hmAdvance(lim){const hm=G.hm;if(lim<hm.lim-1e-9){hm.z.fill(hm.top);hm.mi=0;hmFull()}
-  const M=sim.moves;while(hm.mi<M.length&&M[hm.mi].a+(M[hm.mi].len||0)<=lim+1e-9){const mv=M[hm.mi];if(mv.R>0)stampPts(mv.dpts,mv.R,1);hm.mi++}
-  if(hm.mi<M.length&&M[hm.mi].a<lim){const mv=M[hm.mi];if(mv.R>0&&mv.len)stampPts(mv.dpts,mv.R,(lim-mv.a)/mv.len)}
+  const M=sim.moves;while(hm.mi<M.length&&M[hm.mi].a+(M[hm.mi].len||0)<=lim+1e-9){const mv=M[hm.mi];if(mv.R>0)stampPts(mv.dpts,mv.R,1,mv.R2);hm.mi++}
+  if(hm.mi<M.length&&M[hm.mi].a<lim){const mv=M[hm.mi];if(mv.R>0&&mv.len)stampPts(mv.dpts,mv.R,(lim-mv.a)/mv.len,mv.R2)}
   hm.lim=lim;if(hm.d)hmFlush()}
 function hmFlush(){const hm=G.hm;const[i0,i1,j0,j1]=hm.d;hm.d=null;const nx=hm.nx,ny=hm.ny,nx1=nx+1,Z=hm.z,pos=hm.pA.array,nor=hm.nA.array,col=hm.cA.array;
   const a0=Math.max(0,i0-1),a1=Math.min(nx,i1+1),b0=Math.max(0,j0-1),b1=Math.min(ny,j1+1);const span=Math.max(1e-6,hm.top-hm.bot),sc=hm.stockC;
@@ -762,7 +752,14 @@ function alongPt(D,f){let L=0;for(let k=1;k<D.length;k++)L+=Math.hypot(D[k][0]-D
 function renderGL(tip){if(!G.ok)return false;if(G.sim!==sim||G.dark!==isDark())buildScene();
   if(G.hm){G.root.children.forEach(o=>{if(o!==G.grid)o.visible=showS});if(showS)hmAdvance(prog*sim.total)}
   if(tip&&prog<1){const R=tip.mv.R>0?tip.mv.R:2;const L=Math.max(4*R,12),hh=Math.max(1.6*R,8),hr=Math.max(1.8*R,R+3);
-    G.cut.scale.set(R,R,L);if(G.toolR!==R){G.toolR=R;G.cone.geometry.dispose();const T=window.THREE;const cg=new T.CylinderGeometry(hr,R*1.05,hr*0.6,32);cg.rotateX(Math.PI/2);cg.translate(0,0,L+hr*0.3);G.cone.geometry=cg}
+    const R2=Math.max(0,Math.min(tip.mv.R2||0,R)),key=R+'/'+R2;
+    if(G.toolK!==key){G.toolK=key;const T=window.THREE;
+      // profil frézy (rotačné teleso): ploché čelo, zaoblenie R2, valec
+      const pr=[new T.Vector2(0,0)],rc=R-R2;if(rc>0)pr.push(new T.Vector2(rc,0));
+      if(R2>0)for(let k=1;k<=10;k++){const a=k/10*Math.PI/2;pr.push(new T.Vector2(rc+R2*Math.sin(a),R2-R2*Math.cos(a)))}
+      pr.push(new T.Vector2(R,L),new T.Vector2(0,L));
+      const lg=new T.LatheGeometry(pr,40);lg.rotateX(Math.PI/2);lg.computeVertexNormals();G.cut.geometry.dispose();G.cut.geometry=lg;G.cut.scale.set(1,1,1);
+      G.cone.geometry.dispose();const cg=new T.CylinderGeometry(hr,R*1.05,hr*0.6,32);cg.rotateX(Math.PI/2);cg.translate(0,0,L+hr*0.3);G.cone.geometry=cg}
     G.hold.scale.set(hr,hr,hh);G.hold.position.set(0,0,L+hr*0.6);G.tool.position.set(tip.p[0],tip.p[1],tip.p[2]);G.tool.visible=true}else G.tool.visible=false;
   camSync();G.r.render(G.scene,G.cam);return true}
 
@@ -833,7 +830,7 @@ function depthBar(col){const hm=G.hm;const x=W-22,y0=46,h=Math.min(110,H*0.3);if
   let zmin=hm.top;for(let k=0;k<hm.z.length;k++)if(hm.z[k]<zmin)zmin=hm.z[k];
   ctx.font='600 10px "JetBrains Mono",monospace';ctx.textAlign='right';ctx.fillStyle=col.mut;
   ctx.fillText('Z'+fnum(hm.top),x-4,y0+8);ctx.fillText('Z'+fnum(hm.bot),x-4,y0+h);
-  if(zmin<hm.top-1e-3&&zmin>hm.bot+1e-3){const yy=y0+h*(hm.top-zmin)/(hm.top-hm.bot);ctx.fillStyle=col.ink;ctx.fillText('▸'+fnum(zmin),x-4,yy+3)}
+  if(zmin<hm.top-1e-3&&zmin>hm.bot+1e-3){const yy=y0+h*(hm.top-zmin)/(hm.top-hm.bot);ctx.fillStyle=col.ink;ctx.fillText('▸'+fnum(Math.round(zmin*10)/10),x-4,yy+3)}
   ctx.textAlign='left'}
 let runI=-1;function hiRun(i){if(i===runI)return;const L=$('list');const o=L.querySelector('.row.run');if(o)o.classList.remove('run');runI=i;if(i>=0){const r=L.querySelector('.row[data-i="'+i+'"]');if(r){r.classList.add('run');if(playing&&!window.matchMedia('(max-width:899px)').matches)r.scrollIntoView({block:'nearest'})}}}
 /* ovládanie */

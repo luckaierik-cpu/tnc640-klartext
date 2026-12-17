@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS='tnc640:v1';
+/* nástroje programu BOGIE_PODEST (valcové frézy/vrtáky; T13 zahlbovač sa v simulácii berie ako plochá fréza R12) */
+const SEED_TOOLS=[{t:'22',name:'END_D20',r:'10',l:'100'},{t:'9',name:'CENTER_D16',r:'8',l:'60'},{t:'10',name:'DRILL_D17_5',r:'8.75',l:'120'},{t:'12',name:'TAP_M20',r:'10',l:'60'},{t:'13',name:'CSINK_D24_90',r:'12',l:'60'}];
 const SAMPLE_TOOLS=[{t:'1',name:'FREZA D12',r:'6',l:'75'},{t:'2',name:'FREZA D8',r:'4',l:'60'},{t:'3',name:'VRTAK 8.5',r:'4.25',l:'90'},{t:'4',name:'NAVRTAVAK 90',r:'5',l:'70'},{t:'5',name:'ZAVITNIK M10',r:'5',l:'80'},{t:'6',name:'GULOVA FREZA D10',r:'5',r2:'5',l:'70'},{t:'99',name:'SONDA TS',r:'2',l:'100'}];
 const EXAMPLES={DOSKA:{d:'snímanie, čelo, kontúra RL, kapsa, vŕtanie, závity, guľová fréza',txt:`BEGIN PGM DOSKA MM
 BLK FORM 0.1 Z X+0 Y+0 Z-30
@@ -234,6 +236,9 @@ function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
 function newProg(name,unit,blocks,extra){const id=uid();const p=Object.assign({id,name,unit,blocks,updated:Date.now()},extra||{});st.progs[id]=p;return p}
 if(!loadLocal()||!Object.keys(st.progs).length){const p=newProg('UKAZKA','MM',importText(SAMPLE),{sample:true});st.cur=p.id}
 if(!st.progs[st.cur])st.cur=Object.keys(st.progs)[0];
+// jednorazové doplnenie nástrojov SEED_TOOLS (len chýbajúce čísla, existujúce sa neprepisujú)
+if((st.toolsSeed||0)<1){let n=0;for(const t of SEED_TOOLS)if(!st.tools.some(z=>String(z.t)===t.t)){st.tools.push({...t});n++}st.tools.sort((a,b)=>(+a.t||0)-(+b.t||0));st.toolsSeed=1;if(n)st.toolsUpd=Date.now();saveLocal()}
+
 const cur=()=>st.progs[st.cur];
 
 /* ================= ukladanie (db) ================= */

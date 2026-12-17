@@ -551,7 +551,7 @@ function simulate(blocks,toolTable,opt){
     else{top=d20(5);bot=d20(5)+d20(1);step=n===23?Math.abs(d20(1)):q(10);clrZ=d20(7);allow=n===24?q(14):d20(3)}
     if(bot>top)W(i,'Hĺbka frézovania je kladná');
     const zs=n===23?[bot]:levels(top,bot,step);
-    const go=(p)=>{add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ],[p[0],p[1],clrZ],[p[0],p[1],p[2]]]);add('c',p);const e=p[p.length-1];S.P={x:e[0],y:e[1],z:e[2]}};
+    const go=(p)=>{add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ],[p[0][0],p[0][1],clrZ],[p[0][0],p[0][1],p[0][2]]]);add('c',p);const e=p[p.length-1];S.P={x:e[0],y:e[1],z:e[2]}};
     if(n===276){const c=C[0];const sd=c.rc==='RL'?1:c.rc==='RR'?-1:0;
       const zz=[].concat(...c.els.map(e=>e.zz||[]));const has3=zz.some(z=>Math.abs(z-zz[0])>1e-6);
       if(!has3){W(i,'Cyklus 276: kontúra nemá súradnice Z – obrába sa ako cyklus 25')}

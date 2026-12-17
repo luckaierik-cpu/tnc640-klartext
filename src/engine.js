@@ -1,0 +1,685 @@
+
+/* ---------- pomocné ---------- */
+const fnum=v=>{if(!isFinite(v))return '0';let s=(Math.round(v*10000)/10000).toString();return s};
+const sgn=v=>(v<0?'-':'+')+fnum(Math.abs(v));
+/* hodnota s explicitným znamienkom: "10" -> "+10", "Q5" -> "+Q5" */
+function sv(v){v=String(v==null?'':v).trim().replace(',','.');if(v==='')return null;if(/^[+-]/.test(v))return v;return '+'+v}
+
+/* ---------- výrazy (Q-parametre) ---------- */
+const FNS={SIN:x=>Math.sin(x*Math.PI/180),COS:x=>Math.cos(x*Math.PI/180),TAN:x=>Math.tan(x*Math.PI/180),
+ASIN:x=>Math.asin(x)*180/Math.PI,ACOS:x=>Math.acos(x)*180/Math.PI,ATAN:x=>Math.atan(x)*180/Math.PI,
+SQRT:Math.sqrt,SQ:x=>x*x,ABS:Math.abs,INT:x=>Math.trunc(x),FRAC:x=>x-Math.trunc(x),NEG:x=>-x,LN:Math.log,LOG:Math.log10,EXP:Math.exp,SGN:x=>Math.sign(x)};
+function evalExpr(src,Q){
+  const s=String(src).toUpperCase().replace(/\s+/g,'').replace(/DIV/g,'/');let i=0;
+  const err=m=>{throw new Error(m)};
+  function prim(){
+    if(s[i]==='+'){i++;return prim()} if(s[i]==='-'){i++;return -prim()}
+    if(s[i]==='('){i++;const v=add();if(s[i]!==')')err('chýba )');i++;return v}
+    let m=/^(QL|QR|Q)(\d+)/.exec(s.slice(i));if(m){i+=m[0].length;const k=m[1]+m[2];return Q[k]||0}
+    m=/^PI/.exec(s.slice(i));if(m){i+=2;return Math.PI}
+    m=/^[A-Z]+/.exec(s.slice(i));if(m&&FNS[m[0]]){i+=m[0].length;return FNS[m[0]](prim())}
+    m=/^\d*\.?\d+(E[+-]?\d+)?/.exec(s.slice(i));if(m){i+=m[0].length;return parseFloat(m[0])}
+    err('neplatný výraz pri „'+s.slice(i,i+6)+'“')
+  }
+  function pow(){let v=prim();while(s[i]==='^'){i++;v=Math.pow(v,prim())}return v}
+  function mul(){let v=pow();while(s[i]==='*'||s[i]==='/'){const o=s[i++];const r=pow();if(o==='/'&&r===0)err('delenie nulou');v=o==='*'?v*r:v/r}return v}
+  function add(){let v=mul();while(s[i]==='+'||s[i]==='-'){const o=s[i++];const r=mul();v=o==='+'?v+r:v-r}return v}
+  if(!s)err('prázdny výraz');const v=add();if(i<s.length)err('neočakávané „'+s.slice(i,i+6)+'“');return v
+}
+function val(str,Q){ // "+10", "-Q5", "+(Q1*2)"
+  if(str==null)return NaN;str=String(str).trim();let sg=1;
+  if(str[0]==='+'||str[0]==='-'){if(str[0]==='-')sg=-1;str=str.slice(1)}
+  if(str==='')return NaN;
+  if(/^\d*\.?\d+$/.test(str))return sg*parseFloat(str);
+  return sg*evalExpr(str,Q)
+}
+
+/* ---------- parser bloku ---------- */
+function splitCmt(s){const i=s.indexOf(';');return i<0?[s.trim(),'']:[s.slice(0,i).trim(),s.slice(i+1).trim()]}
+const AX=['X','Y','Z','A','B','C','U','V','W'];
+function tokPath(rest){
+  const o={c:{},m:[],extra:[]};
+  for(const t of rest.split(/\s+/).filter(Boolean)){
+    let m;
+    if((m=/^(I?)(X|Y|Z|A|B|C|PR|PA)([+-].*|=.*)$/.exec(t))){o.c[m[2]]={inc:!!m[1],v:m[3].replace(/^=/,'+')};continue}
+    if((m=/^R([LR0])$/.exec(t))){o.rc='R'+m[1];continue}
+    if((m=/^R([+-]?[\d.].*|[+-]Q.*)$/.exec(t))){o.rad=sv(m[1]);continue}
+    if((m=/^DR([+-])$/.exec(t))){o.dr=m[1];continue}
+    if((m=/^F(MAX|AUTO|U.*|Z.*)$/.exec(t))){o.f=m[1];continue}
+    if((m=/^F([+-]?[\d.].*|Q.*)$/.exec(t))){o.f=m[1];continue}
+    if((m=/^M(\d+)$/.exec(t))){o.m.push(+m[1]);continue}
+    if((m=/^LEN([+-]?.*)$/.exec(t))){o.len=m[1];continue}
+    if((m=/^CCA([+-]?.*)$/.exec(t))){o.cca=m[1];continue}
+    o.extra.push(t)
+  }
+  return o
+}
+function parse(block){
+  const lines=block.split('\n');
+  const [code,cmt]=splitCmt(lines[0].replace(/~\s*$/,''));
+  const N={raw:block,cmt,t:'unk'};let m;
+  const u=code.toUpperCase();
+  if(code===''&&lines[0].trim().startsWith(';'))return Object.assign(N,{t:'comment'});
+  if(/^\*/.test(code))return Object.assign(N,{t:'head'});
+  if((m=/^BEGIN PGM\s+(\S+)\s+(MM|INCH)$/i.exec(code)))return Object.assign(N,{t:'begin',name:m[1],unit:m[2].toUpperCase()});
+  if((m=/^END PGM\s+(\S+)\s+(MM|INCH)$/i.exec(code)))return Object.assign(N,{t:'end',name:m[1],unit:m[2].toUpperCase()});
+  if((m=/^BLK FORM 0\.1\s+([XYZ])\s*(.*)$/.exec(u)))return Object.assign(N,{t:'blk1',ax:m[1]},tokPath(m[2]));
+  if((m=/^BLK FORM 0\.2\s*(.*)$/.exec(u)))return Object.assign(N,{t:'blk2'},tokPath(m[1]));
+  if(/^BLK FORM CYLINDER/.test(u))return Object.assign(N,{t:'blkcyl'});
+  if((m=/^TOOL CALL\s*(\d+|"[^"]*"|QS?\d+)?\s*(.*)$/i.exec(code))){
+    const o={t:'tcall',tool:m[1]||'',ax:'',S:'',F:'',DL:'',DR:'',DR2:'',extra:[]};
+    for(const t of m[2].split(/\s+/).filter(Boolean)){let k;
+      if(/^[XYZUVW]$/.test(t))o.ax=t;
+      else if((k=/^S(.+)$/.exec(t)))o.S=k[1];
+      else if((k=/^F(.+)$/.exec(t)))o.F=k[1];
+      else if((k=/^DL(.+)$/.exec(t)))o.DL=k[1];
+      else if((k=/^DR2(.+)$/.exec(t)))o.DR2=k[1];
+      else if((k=/^DR(.+)$/.exec(t)))o.DR=k[1];
+      else o.extra.push(t)}
+    return Object.assign(N,o)}
+  if((m=/^TOOL DEF\s+(\S+)\s*(.*)$/.exec(code))){const o={t:'tdef',tool:m[1],L:'',R:''};let k;
+    if((k=/\bL([+-]?[\d.]+)/.exec(m[2])))o.L=k[1];if((k=/\bR([+-]?[\d.]+)/.exec(m[2])))o.R=k[1];return Object.assign(N,o)}
+  if((m=/^(APPR|DEP)\s+(LT|LN|CT|LCT|PLT|PLN|PCT|PLCT)\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'appr',kw:m[1],mode:m[2]},tokPath(m[3]));
+  if((m=/^(LP|L|CC|CP|CR|CT|C|RND|CHF)(?=\s|$)\s*(.*)$/.exec(u))){
+    if(m[1]==='CHF'){const k=/^([+-]?[\d.]+|Q\d+)?\s*(.*)$/.exec(m[2]);const o=tokPath(k[2]);o.len=k[1]||'';return Object.assign(N,{t:'path',kw:'CHF'},o)}
+    return Object.assign(N,{t:'path',kw:m[1]},tokPath(m[2]))}
+  if((m=/^CYCL DEF\s+(\d+)\.(\d+)\s*(.*)$/.exec(u)))return Object.assign(N,{t:'oldcyc',n:+m[1],sub:+m[2],rest:m[3]});
+  if((m=/^(CYCL DEF|TCH PROBE)\s+(\d+)(?!\.)\s*(.*)$/.exec(u))){
+    const q={},qc={};const bad=[];
+    for(const ln of lines.slice(1)){const l=ln.replace(/~\s*$/,'').trim();if(!l)continue;
+      const k=/^Q(S?\d+)\s*=\s*("[^"]*"|[^;]*?)\s*(?:;(.*))?$/i.exec(l);if(k){q[k[1].toUpperCase()]=k[2].trim();qc[k[1].toUpperCase()]=(k[3]||'').trim()}else bad.push(l)}
+    return Object.assign(N,{t:'cycdef',probe:m[1]==='TCH PROBE',n:+m[2],name:m[3],q,qc,bad})}
+  if((m=/^CYCL CALL\s+PAT\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccallpat'},tokPath(m[1]));
+  if((m=/^CYCL CALL\s+POS\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccallpos'},tokPath(m[1]));
+  if((m=/^CYCL CALL\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'ccall'},tokPath(m[1]));
+  if((m=/^LBL\s+(\d+|"[^"]+")$/i.exec(code)))return Object.assign(N,{t:'lbl',lbl:m[1].replace(/"/g,'')});
+  if((m=/^CALL LBL\s+(\d+|"[^"]+")(?:\s+REP\s*(\d+))?$/i.exec(code)))return Object.assign(N,{t:'call',lbl:m[1].replace(/"/g,''),rep:m[2]?+m[2]:0});
+  if(/^CALL PGM\b/i.test(code))return Object.assign(N,{t:'callpgm'});
+  if((m=/^FN\s*(\d+)\s*:\s*(.*)$/i.exec(code)))return Object.assign(N,{t:'fn',fn:+m[1],body:m[2]});
+  if((m=/^(QL?R?\d+)\s*=\s*(.+)$/i.exec(code)))return Object.assign(N,{t:'qset',q:m[1].toUpperCase(),expr:m[2]});
+  if((m=/^STOP\b\s*(.*)$/.exec(u)))return Object.assign(N,{t:'stop'},tokPath(m[1]));
+  if(/^PLANE\b/.test(u))return Object.assign(N,{t:'plane',reset:/RESET/.test(u)});
+  if((m=/^TRANS DATUM\s+(AXIS|RESET)\s*(.*)$/.exec(u)))return Object.assign(N,{t:'trans',mode:m[1]},tokPath(m[2]));
+  if(/^(FUNCTION|M\d|DECLARE|SEL |SPEC FCT|FN 16|LN |CALL )/.test(u))return Object.assign(N,{t:'misc'});
+  return N
+}
+
+/* ---------- import / export ---------- */
+function importText(txt){
+  const out=[];let cont=false,inCyc=false;
+  for(let raw of txt.replace(/\r/g,'').split('\n')){
+    if(!raw.trim())continue;
+    let l=raw.trim();
+    const isQ=/^QS?\d+\s*=/i.test(l)&&!/^\d+\s/.test(raw.trim());
+    if(cont||(inCyc&&isQ&&!/^\d+\s/.test(l))){out[out.length-1]+='\n'+l.replace(/\s*~\s*$/,'');cont=/~\s*$/.test(l);continue}
+    l=l.replace(/^N?\d+\s+/,'');
+    cont=/~\s*$/.test(l);l=l.replace(/\s*~\s*$/,'');
+    inCyc=/^(CYCL DEF|TCH PROBE)\s+\d+(\s|$)/.test(l)&&!/^CYCL DEF\s+\d+\.\d/.test(l);
+    out.push(l)
+  }
+  return out
+}
+function padQ(line){const k=/^(QS?\d+\s*=\s*(?:"[^"]*"|\S+))\s*(;.*)?$/.exec(line);if(!k)return line;return k[2]?(k[1].padEnd(14,' ')+k[2]):k[1]}
+function exportText(blocks){
+  return blocks.map((b,i)=>{const ls=b.split('\n');
+    return ls.map((l,j)=>(j===0?i+' '+l:'    '+padQ(l))+(j<ls.length-1?' ~':'')).join('\n')}).join('\n')+'\n'
+}
+
+/* ---------- geometria ---------- */
+const hyp=(x,y)=>Math.sqrt(x*x+y*y);
+function arcPts(cx,cy,x0,y0,x1,y1,ccw,z0,z1,full){
+  const r=hyp(x0-cx,y0-cy);const a0=Math.atan2(y0-cy,x0-cx),a1=Math.atan2(y1-cy,x1-cx);
+  let sw=a1-a0;
+  if(ccw){while(sw<=1e-9)sw+=2*Math.PI}else{while(sw>=-1e-9)sw-=2*Math.PI}
+  if(!full&&Math.abs(Math.abs(sw)-2*Math.PI)<1e-6&&hyp(x1-x0,y1-y0)>1e-4)sw=ccw?sw-2*Math.PI:sw+2*Math.PI;
+  return arcSweep(cx,cy,r,a0,sw,z0,z1)
+}
+function arcSweep(cx,cy,r,a0,sw,z0,z1){
+  const n=Math.max(6,Math.ceil(Math.abs(sw)/(Math.PI/36)));const p=[];
+  for(let i=0;i<=n;i++){const a=a0+sw*i/n;p.push([cx+r*Math.cos(a),cy+r*Math.sin(a),z0+(z1-z0)*i/n])}
+  p.arc={cx,cy,sw};return p
+}
+const left=d=>[-d[1],d[0]],right=d=>[d[1],-d[0]];
+const norm=(x,y)=>{const l=hyp(x,y)||1;return[x/l,y/l]};
+
+/* ---------- korekcia polomeru (ekvidištanta) ---------- */
+const TAU=2*Math.PI;
+function mkEl(pts,arc){const A=pts[0],B=pts[pts.length-1];
+  if(arc){const r=hyp(A[0]-arc.c[0],A[1]-arc.c[1]);return{t:'A',c:arc.c,r,sw:arc.sw,A,B}}
+  return{t:'L',A,B}}
+const elLen=e=>e.t==='L'?hyp(e.B[0]-e.A[0],e.B[1]-e.A[1]):Math.abs(e.sw)*e.r;
+function tanAt(e,P){if(e.t==='L')return norm(e.B[0]-e.A[0],e.B[1]-e.A[1]);const u=norm(P[0]-e.c[0],P[1]-e.c[1]);return e.sw>0?left(u):right(u)}
+function offEl(e,d){
+  if(e.t==='L'){const n=left(tanAt(e));return{t:'L',S:[e.A[0]+n[0]*d,e.A[1]+n[1]*d],E:[e.B[0]+n[0]*d,e.B[1]+n[1]*d]}}
+  const r2=e.r-d*Math.sign(e.sw);if(r2<=1e-6)return null;const k=r2/e.r;
+  return{t:'A',c:e.c,r:r2,sw:e.sw,S:[e.c[0]+(e.A[0]-e.c[0])*k,e.c[1]+(e.A[1]-e.c[1])*k],E:[e.c[0]+(e.B[0]-e.c[0])*k,e.c[1]+(e.B[1]-e.c[1])*k]}}
+function interEl(o1,o2,P){
+  const C=[];
+  const LL=(a,b)=>{const d1=[a.E[0]-a.S[0],a.E[1]-a.S[1]],d2=[b.E[0]-b.S[0],b.E[1]-b.S[1]];const den=d1[0]*d2[1]-d1[1]*d2[0];if(Math.abs(den)<1e-12)return;
+    const t=((b.S[0]-a.S[0])*d2[1]-(b.S[1]-a.S[1])*d2[0])/den;C.push([a.S[0]+d1[0]*t,a.S[1]+d1[1]*t])};
+  const LA=(l,c)=>{const d=[l.E[0]-l.S[0],l.E[1]-l.S[1]],f=[l.S[0]-c.c[0],l.S[1]-c.c[1]];const a=d[0]*d[0]+d[1]*d[1],b=2*(f[0]*d[0]+f[1]*d[1]),cc=f[0]*f[0]+f[1]*f[1]-c.r*c.r;
+    let D=b*b-4*a*cc;if(D<0){if(D>-1e-9*a)D=0;else return}D=Math.sqrt(D);for(const t of[(-b-D)/(2*a),(-b+D)/(2*a)])C.push([l.S[0]+d[0]*t,l.S[1]+d[1]*t])};
+  const AA=(a,b)=>{const dx=b.c[0]-a.c[0],dy=b.c[1]-a.c[1],d=hyp(dx,dy);if(d<1e-12||d>a.r+b.r+1e-9||d<Math.abs(a.r-b.r)-1e-9)return;
+    const x=(d*d+a.r*a.r-b.r*b.r)/(2*d);const h=Math.sqrt(Math.max(0,a.r*a.r-x*x));const mx=a.c[0]+dx*x/d,my=a.c[1]+dy*x/d;C.push([mx-dy*h/d,my+dx*h/d],[mx+dy*h/d,my-dx*h/d])};
+  if(o1.t==='L'&&o2.t==='L')LL(o1,o2);else if(o1.t==='L')LA(o1,o2);else if(o2.t==='L')LA(o2,o1);else AA(o1,o2);
+  let best=null,bd=Infinity;for(const p of C){const d=hyp(p[0]-P[0],p[1]-P[1]);if(d<bd){bd=d;best=p}}return best}
+function sweepTo(c,S,E,sw){const a0=Math.atan2(S[1]-c[1],S[0]-c[0]),a1=Math.atan2(E[1]-c[1],E[0]-c[0]);let s=a1-a0;
+  if(sw>0){while(s<=1e-9)s+=TAU}else{while(s>=-1e-9)s-=TAU}
+  if(hyp(S[0]-E[0],S[1]-E[1])<1e-6&&Math.abs(sw)>TAU-1e-3)s=sw;return{a0,s}}
+/* els: [{pts,arc}] v poradí; d>0 = vľavo (RL). Vráti out: body pre každý prvok, bad: indexy porušení */
+function offsetChain(els,d,closed){
+  const E=els.map(x=>mkEl(x.pts,x.arc));const n=E.length;const out=new Array(n),bad=[];
+  if(Math.abs(d)<1e-9){return{out:els.map(x=>x.pts.map(p=>p.slice())),bad}}
+  const flat=E.map(e=>elLen(e)<1e-6);const O=E.map((e,k)=>flat[k]?null:offEl(e,d));
+  O.forEach((o,k)=>{if(!o&&!flat[k])bad.push(k)});
+  const idx=[];for(let k=0;k<n;k++)if(O[k])idx.push(k);
+  const extra=new Array(n).fill(null);
+  const pairs=[];for(let j=0;j<idx.length-1;j++)pairs.push([idx[j],idx[j+1]]);if(closed&&idx.length>1)pairs.push([idx[idx.length-1],idx[0]]);
+  for(const [a,b] of pairs){const o1=O[a],o2=O[b];const P=E[a].B;const t1=tanAt(E[a],E[a].B),t2=tanAt(E[b],E[b].A);
+    const cr=t1[0]*t2[1]-t1[1]*t2[0],dt=t1[0]*t2[0]+t1[1]*t2[1];const z=els[a].pts[els[a].pts.length-1][2];
+    if(Math.abs(cr)<1e-6&&dt>0){o2.S=o1.E.slice();continue}
+    if(cr*d<0||Math.abs(cr)<1e-6){const u0=[o1.E[0]-P[0],o1.E[1]-P[1]],u1=[o2.S[0]-P[0],o2.S[1]-P[1]];const a0=Math.atan2(u0[1],u0[0]);let s=Math.atan2(u1[1],u1[0])-a0;
+      if(d<0){while(s<=1e-9)s+=TAU}else{while(s>=-1e-9)s-=TAU}extra[a]=arcSweep(P[0],P[1],Math.abs(d),a0,s,z,z);continue}
+    const X=interEl(o1,o2,P);if(!X){bad.push(a);extra[a]=[[o1.E[0],o1.E[1],z],[o2.S[0],o2.S[1],z]];continue}
+    o1.E=X;o2.S=X.slice()}
+  let lastP=null;
+  for(let k=0;k<n;k++){const src=els[k].pts,za=src[0][2],zb=src[src.length-1][2];const o=O[k];
+    if(!o){let pp=lastP;if(!pp){const nx=idx.find(j=>j>k);pp=nx!==undefined?O[nx].S:[src[0][0],src[0][1]]}
+      out[k]=flat[k]?[[pp[0],pp[1],za],[pp[0],pp[1],zb]]:src.map(p=>p.slice());continue}
+    let p;
+    if(o.t==='L'){const d0=[E[k].B[0]-E[k].A[0],E[k].B[1]-E[k].A[1]];if((o.E[0]-o.S[0])*d0[0]+(o.E[1]-o.S[1])*d0[1]<-1e-6)bad.push(k);p=[[o.S[0],o.S[1],za],[o.E[0],o.E[1],zb]]}
+    else{const w=sweepTo(o.c,o.S,o.E,o.sw);if(Math.abs(w.s)>Math.abs(o.sw)+0.05)bad.push(k);p=arcSweep(o.c[0],o.c[1],o.r,w.a0,w.s,za,zb)}
+    if(extra[k])p=p.concat(extra[k].slice(1));out[k]=p;lastP=p[p.length-1]}
+  return{out,bad:[...new Set(bad)]}
+}
+function compensate(moves,W){
+  let chain=[];
+  const proc=ch=>{
+    if(ch.length<1)return;const endFree=ch.length>1&&ch[ch.length-1].endFree;
+    const core=ch.slice(1,endFree?-1:undefined);if(!core.length)return;
+    const m0=core[0];const d=(m0.rc==='RR'?-1:1)*(m0.mir||1)*(m0.R||0);if(!d)return;
+    const r=offsetChain(core.map(m=>({pts:m.pts,arc:m.arc})),d,false);
+    core.forEach((m,k)=>m.cpts=r.out[k]);
+    const f=ch[0];const s0=r.out[0][0];f.cpts=[f.pts[0],[s0[0],s0[1],f.pts[f.pts.length-1][2]]];
+    if(endFree){const l=ch[ch.length-1],e=r.out[r.out.length-1].slice(-1)[0];l.cpts=[[e[0],e[1],l.pts[0][2]],l.pts[l.pts.length-1]]}
+    for(const k of r.bad)W(core[k].i,'Korekcia '+m0.rc+': nástroj (R'+fnum(m0.R)+') je príliš veľký pre tento prvok – porušenie kontúry');
+  };
+  for(const mv of moves){const path=mv.k==='f'||mv.k==='r';const comp=path&&(mv.rc==='RL'||mv.rc==='RR');
+    if(comp){chain.push(mv);if(mv.endFree){proc(chain);chain=[]}continue}
+    if(chain.length){if(path){mv.endFree=true;chain.push(mv)}proc(chain);chain=[]}}
+  if(chain.length)proc(chain)
+}
+
+/* ---------- simulácia ---------- */
+function simulate(blocks,toolTable,opt){
+  opt=opt||{};
+  const nodes=blocks.map(parse);
+  const msgs=[];const W=(i,m)=>msgs.push({i,l:'w',m}),E=(i,m)=>msgs.push({i,l:'e',m});
+  const moves=[];const Q=Object.assign({},opt.Q||{});const tools=[];
+  const S={P:{x:0,y:0,z:0},known:{x:false,y:false,z:false},F:0,fmaxOnce:false,rc:'R0',cc:null,lastDir:null,
+    tool:null,tR:0,spindle:false,cyc:null,m89:false,pend:null,stock:null,tr:{dx:0,dy:0,dz:0,mx:1,my:1,mz:1,rot:0,scl:1,sx:1,sy:1,sz:1},sl14:null,sl20:null,plane:false,unit:'MM'};
+  const labels={};nodes.forEach((n,i)=>{if(n.t==='lbl'&&n.lbl!=='0'){if(labels[n.lbl]!==undefined)E(i,'LBL '+n.lbl+' je definované viackrát');labels[n.lbl]=i}});
+  // statické kontroly
+  if(!nodes.length||nodes[0].t!=='begin')E(0,'Program musí začínať blokom BEGIN PGM');
+  const last=nodes.length-1;
+  if(last<0||nodes[last].t!=='end')E(Math.max(0,last),'Program musí končiť blokom END PGM');
+  else if(nodes[0].t==='begin'&&(nodes[0].name!==nodes[last].name||nodes[0].unit!==nodes[last].unit))E(last,'END PGM sa nezhoduje s BEGIN PGM ('+nodes[0].name+' '+nodes[0].unit+')');
+  nodes.forEach((n,i)=>{
+    if(n.t==='unk')E(i,'Neznámy alebo chybný blok');
+    if(n.extra&&n.extra.length)E(i,'Nerozpoznané slovo: '+n.extra.join(' '));
+    if(n.t==='call'&&n.lbl!=='0'&&labels[n.lbl]===undefined)E(i,'CALL LBL '+n.lbl+': návestie neexistuje');
+    if(n.t==='cycdef'&&!CY[n.n])W(i,(n.probe?'Snímací cyklus ':'Cyklus ')+n.n+' aplikácia nepozná – kontroluje sa len syntax');
+    if(n.t==='cycdef'&&CY[n.n]&&(CY[n.n].g==='probe')!==!!n.probe)E(i,n.probe?'Cyklus '+n.n+' sa zapisuje ako CYCL DEF':'Cyklus '+n.n+' je snímací – zapisuje sa ako TCH PROBE');
+    if(n.t==='cycdef'&&CY[n.n]){const miss=CY[n.n].q.filter(q=>n.q[qKey(q)]===undefined);if(miss.length)E(i,'Chýbajú parametre: Q'+miss.join(', Q'));
+      const ex=Object.keys(n.q).filter(q=>!CY[n.n].q.map(qKey).includes(q));if(ex.length)W(i,'Parametre navyše pre tento cyklus: Q'+ex.join(', Q'));
+      if(n.bad.length)E(i,'Chybný riadok parametra: '+n.bad[0])}
+    if(n.t==='begin'&&i>0)E(i,'BEGIN PGM môže byť len na začiatku');
+    if(n.t==='end'&&i!==last)E(i,'END PGM musí byť posledný blok');
+    if(n.t==='path'&&(n.kw==='C'||n.kw==='CR'||n.kw==='CP')&&n.kw!=='CR'&&!n.dr)E(i,n.kw+': chýba smer otáčania DR+ / DR−');
+    if(n.t==='path'&&n.kw==='CR'&&(!n.rad||!n.dr))E(i,'CR: chýba polomer R a/alebo smer DR');
+    if(/[^\x00-\x7F]/.test(n.raw))W(i,'Obsahuje znaky s diakritikou – pri exporte sa nahradia (TNC ich nepodporuje)');
+  });
+  if(nodes[0]&&nodes[0].t==='begin')S.unit=nodes[0].unit;
+  const blk={};
+  const toM=p=>{const t=S.tr;let x=p.x*t.mx*t.scl*t.sx,y=p.y*t.my*t.scl*t.sy,z=p.z*t.mz*t.scl*t.sz;const a=t.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return[x*c-y*s+t.dx,x*s+y*c+t.dy,z+t.dz]};
+  const toP=m=>{const t=S.tr;const a=-t.rot*Math.PI/180,c=Math.cos(a),s=Math.sin(a);const x=m[0]-t.dx,y=m[1]-t.dy;return{x:(x*c-y*s)/(t.mx*t.scl*t.sx),y:(x*s+y*c)/(t.my*t.scl*t.sy),z:(m[2]-t.dz)/(t.mz*t.scl*t.sz)}};
+  const retrans=fn=>{const m=toM(S.P);fn();S.P=toP(m)};
+  const allKnown=()=>S.known.x&&S.known.y&&S.known.z;
+  function push(kind,ptsP,i){ // ptsP v programových súradniciach, ptsP[0]=štart
+    const pts=ptsP.map(p=>toM({x:p[0],y:p[1],z:p[2]}));
+    if(!allKnown()){return null}
+    const mir=(S.tr.mx*S.tr.my)<0?-1:1;
+    const mv={k:kind,pts,i,F:kind==='r'||kind==='cr'?0:S.F,R:S.tR,tool:S.tool,rc:(kind==='r'||kind==='f')?S.rc:'R0',mir};
+    if(ptsP.arc){const c=toM({x:ptsP.arc.cx,y:ptsP.arc.cy,z:0});mv.arc={c:[c[0],c[1]],sw:ptsP.arc.sw*mir}}
+    if(kind==='f'&&!S.spindle&&S.tool!==null)W(i,'Posuv do materiálu bez zapnutého vretena (M3/M4)');
+    if(kind==='f'&&S.F<=0)E(i,'Nie je zadaný posuv F');
+    moves.push(mv);return mv
+  }
+  function lineTo(t,i,kind){
+    const a=[S.P.x,S.P.y,S.P.z];const mv=push(kind,[a,[t.x,t.y,t.z]],i);
+    const d=[t.x-a[0],t.y-a[1]];if(hyp(d[0],d[1])>1e-6)S.lastDir=norm(d[0],d[1]);
+    for(const k of['x','y','z'])if(t[k]!==S.P[k]||t['k'+k])S.known[k]=true;
+    S.P={x:t.x,y:t.y,z:t.z};
+    // rapid do materiálu
+    if(mv&&kind==='r'&&S.stock){const st=S.stock;const e=mv.pts[1];if(e[2]<st.max[2]-1e-6&&e[0]>st.min[0]&&e[0]<st.max[0]&&e[1]>st.min[1]&&e[1]<st.max[1])W(i,'FMAX pod povrch polotovaru – hrozí kolízia');}
+    return mv
+  }
+  function target(n,i){
+    const t={x:S.P.x,y:S.P.y,z:S.P.z};
+    for(const [ax,k] of [['X','x'],['Y','y'],['Z','z']]){const c=n.c[ax];if(!c)continue;
+      const v=val(c.v,Q);if(isNaN(v)){E(i,'Chybná hodnota '+ax);continue}
+      t[k]=c.inc?S.P[k]+v:v;t['k'+k]=true;if(c.inc&&!S.known[k])W(i,'Prírastková súradnica I'+ax+' z neznámej polohy')}
+    return t
+  }
+  function feedOf(n,i,dflt){
+    if(n.f==='MAX')return'r';if(n.f==='AUTO')return 'f';
+    if(n.f){const v=val(sv(n.f),Q);if(!isNaN(v))S.F=v;else E(i,'Chybný posuv')}
+    return dflt||'f'
+  }
+  function mfun(n,i,pre){
+    for(const m of n.m){
+      if(pre){if(m===3||m===4||m===13||m===14)S.spindle=true}else{
+        if(m===5||m===0||m===2||m===30)S.spindle=false;
+        if(m===99)callCycle(i);if(m===89)S.m89=true;if(m===2||m===30)return 'end'}
+    }
+  }
+  function applyPend(mv,i){
+    if(!S.pend||!mv)return;const p=S.pend;S.pend=null;
+    const prev=p.mv;if(!prev||prev.pts.length!==2||mv.pts.length!==2||prev.k==='r'){W(p.i,(p.t==='RND'?'RND':'CHF')+' sa zobrazuje len medzi dvoma priamkami');return}
+    const A=prev.pts[0],B=prev.pts[1],Cp=mv.pts[1];
+    const d1=norm(B[0]-A[0],B[1]-A[1]),d2=norm(Cp[0]-B[0],Cp[1]-B[1]);
+    const l1=hyp(B[0]-A[0],B[1]-A[1]),l2=hyp(Cp[0]-B[0],Cp[1]-B[1]);
+    const cr=d1[0]*d2[1]-d1[1]*d2[0];const dot=d1[0]*d2[0]+d1[1]*d2[1];
+    if(Math.abs(cr)<1e-9){E(p.i,p.t+' medzi rovnobežnými priamkami');return}
+    let t=p.t==='CHF'?p.v:p.v*Math.tan(Math.acos(Math.max(-1,Math.min(1,dot)))/2);
+    if(t>l1+1e-6||t>l2+1e-6){E(p.i,p.t+' je väčšie ako susedné prvky kontúry');return}
+    const P1=[B[0]-d1[0]*t,B[1]-d1[1]*t,B[2]],P2=[B[0]+d2[0]*t,B[1]+d2[1]*t,B[2]];
+    prev.pts[1]=P1;mv.pts[0]=P2;
+    let seg;
+    if(p.t==='CHF')seg=[P1,P2];else{const n1=cr>0?left(d1):right(d1);const cx=P1[0]+n1[0]*p.v,cy=P1[1]+n1[1]*p.v;seg=arcPts(cx,cy,P1[0],P1[1],P2[0],P2[1],cr>0,B[2],B[2])}
+    const mvR={k:'f',pts:seg,i:p.i,F:p.F||mv.F,R:mv.R,tool:mv.tool,rc:mv.rc,mir:mv.mir};if(seg.arc)mvR.arc={c:[seg.arc.cx,seg.arc.cy],sw:seg.arc.sw};
+    moves.splice(moves.indexOf(mv),0,mvR)
+  }
+  function peekDir(i){ // smer prvého prvku kontúry po APPR
+    for(let j=i+1;j<nodes.length;j++){const n=nodes[j];if(n.t==='comment'||n.t==='head')continue;
+      if(n.t==='path'&&(n.kw==='L')){const t=target(n,j);const d=[t.x-S.P.x,t.y-S.P.y];if(hyp(d[0],d[1])>1e-6)return norm(d[0],d[1])}
+      if(n.t==='path'&&n.kw==='C'&&S.cc){const r=norm(S.P.x-S.cc[0],S.P.y-S.cc[1]);return n.dr==='-'?right(r):left(r)}
+      if(n.t==='path'&&(n.kw==='CR'||n.kw==='C'||n.kw==='CT')){const t=target(n,j);const d=[t.x-S.P.x,t.y-S.P.y];if(hyp(d[0],d[1])>1e-6)return norm(d[0],d[1])}
+      return null}
+    return null
+  }
+  function sideOf(d,rc){return rc==='RR'?right(d):left(d)}
+  function appr(n,i){
+    const rc=n.rc||S.rc;const kind=feedOf(n,i);const m0=moves.length;
+    if(n.kw==='APPR'){S.rc=rc;const mark=()=>{if(moves[m0])moves[m0].startFree=true};
+      if(/^P/.test(n.mode)){W(i,'Polárne APPR sa zobrazuje zjednodušene');const t=target(n,i);lineTo(t,i,kind);mark();return}
+      const tP=target(n,i);
+      const z0=S.P.z;const P=[tP.x,tP.y];
+      const save=S.P;S.P={x:tP.x,y:tP.y,z:tP.z};const d=peekDir(i)||S.lastDir||[1,0];S.P=save;
+      if(rc==='R0')W(i,'APPR bez korekcie RL/RR');
+      const sd=sideOf(d,rc);const ccw=rc!=='RR';const R=Math.abs(val(n.rad||'+0',Q));
+      if(n.mode==='LT'||n.mode==='LN'){const L=Math.abs(val(sv(n.len||'0'),Q));if(!(L>0))E(i,'Chýba LEN');
+        const H=n.mode==='LT'?[P[0]-d[0]*L,P[1]-d[1]*L]:[P[0]+sd[0]*L,P[1]+sd[1]*L];
+        lineTo({x:H[0],y:H[1],z:z0},i,kind);lineTo({x:P[0],y:P[1],z:tP.z},i,kind)}
+      else{
+        if(!(R>0))E(i,'Chýba polomer R');
+        const c=[P[0]+sd[0]*R,P[1]+sd[1]*R];let T;
+        if(n.mode==='CT'){const a=val(sv(n.cca||'90'),Q)*Math.PI/180*(ccw?-1:1);const vx=P[0]-c[0],vy=P[1]-c[1];T=[c[0]+vx*Math.cos(a)-vy*Math.sin(a),c[1]+vx*Math.sin(a)+vy*Math.cos(a)]}
+        else{const vx=S.P.x-c[0],vy=S.P.y-c[1];const d0=hyp(vx,vy);
+          if(d0<=R){E(i,'Štartovací bod leží vnútri nábehovej kružnice');T=[S.P.x,S.P.y]}
+          else{const al=Math.acos(R/d0),b=Math.atan2(vy,vx);let best=null;
+            for(const s of[1,-1]){const tt=[c[0]+R*Math.cos(b+s*al),c[1]+R*Math.sin(b+s*al)];const tg=ccw?left(norm(tt[0]-c[0],tt[1]-c[1])):right(norm(tt[0]-c[0],tt[1]-c[1]));
+              if((tt[0]-S.P.x)*tg[0]+(tt[1]-S.P.y)*tg[1]>0)best=tt}T=best||[S.P.x,S.P.y]}}
+        lineTo({x:T[0],y:T[1],z:z0},i,kind);
+        const ap=arcPts(c[0],c[1],T[0],T[1],P[0],P[1],ccw,z0,tP.z);const mv=push(kind,ap,i);S.P={x:P[0],y:P[1],z:tP.z};S.lastDir=d}
+      S.lastDir=d;mark();return}
+    // DEP
+    const d=S.lastDir||[1,0];const sd=sideOf(d,S.rc);const ccw=S.rc!=='RR';
+    if(S.rc==='R0')W(i,'DEP bez aktívnej korekcie RL/RR');
+    if(n.mode==='LT'||n.mode==='LN'){const L=Math.abs(val(sv(n.len||'0'),Q));const H=n.mode==='LT'?[S.P.x+d[0]*L,S.P.y+d[1]*L]:[S.P.x+sd[0]*L,S.P.y+sd[1]*L];lineTo({x:H[0],y:H[1],z:S.P.z},i,kind)}
+    else if(/^P/.test(n.mode)){const t=target(n,i);lineTo(t,i,kind)}
+    else{const R=Math.abs(val(n.rad||'+0',Q));if(!(R>0))E(i,'Chýba polomer R');
+      const c=[S.P.x+sd[0]*R,S.P.y+sd[1]*R];let T;
+      if(n.mode==='CT'){const a=val(sv(n.cca||'90'),Q)*Math.PI/180*(ccw?1:-1);const vx=S.P.x-c[0],vy=S.P.y-c[1];T=[c[0]+vx*Math.cos(a)-vy*Math.sin(a),c[1]+vx*Math.sin(a)+vy*Math.cos(a)]}
+      else{const t=target(n,i);const vx=t.x-c[0],vy=t.y-c[1];const d0=hyp(vx,vy);
+        if(d0<=R){E(i,'Koncový bod leží vnútri odjazdovej kružnice');T=[S.P.x,S.P.y]}else{const al=Math.acos(R/d0),b=Math.atan2(vy,vx);let best=null;
+          for(const s of[1,-1]){const tt=[c[0]+R*Math.cos(b+s*al),c[1]+R*Math.sin(b+s*al)];const tg=ccw?left(norm(tt[0]-c[0],tt[1]-c[1])):right(norm(tt[0]-c[0],tt[1]-c[1]));
+            if((t.x-tt[0])*tg[0]+(t.y-tt[1])*tg[1]>0)best=tt}T=best||[S.P.x,S.P.y]}
+      }
+      const ap=arcPts(c[0],c[1],S.P.x,S.P.y,T[0],T[1],ccw,S.P.z,S.P.z);push(kind,ap,i);S.P={x:T[0],y:T[1],z:S.P.z};
+      if(n.mode==='LCT'){const t=target(n,i);lineTo(t,i,kind)}}
+    if(moves.length>m0)moves[moves.length-1].endFree=true;
+    S.rc='R0'
+  }
+  /* ---- cykly ---- */
+  function qv(cyc,q){const v=cyc.q[q];if(v===undefined)return qDef(cyc.n,q);const r=val(sv(v),Q);return isNaN(r)?qDef(cyc.n,q):r}
+  function rrect(cx,cy,L,Wd,r,rot,z){ // zaoblený obdĺžnik okolo stredu
+    const p=[];const hl=L/2,hw=Wd/2;r=Math.max(0,Math.min(r,hl,hw));
+    const cs=[[hl-r,hw-r,0],[-hl+r,hw-r,90],[-hl+r,-hw+r,180],[hl-r,-hw+r,270]];
+    p.push([hl,0]);
+    for(const [x,y,a] of cs){if(r<1e-6){p.push([x,y]);continue}for(let k=0;k<=6;k++){const t=(a+15*k)*Math.PI/180;p.push([x+r*Math.cos(t),y+r*Math.sin(t)])}}
+    p.push([hl,0]);
+    const ra=rot*Math.PI/180,c=Math.cos(ra),s=Math.sin(ra);
+    return p.map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c,z])
+  }
+  function circ(cx,cy,r,z){return arcSweep(cx,cy,r,0,2*Math.PI,z,z)}
+  function slot(cx,cy,L,Wd,rot,z){const r=Wd/2,h=Math.max(0,L/2-r);const p=[];
+    for(let k=0;k<=18;k++){const t=(-90+10*k)*Math.PI/180;p.push([h+r*Math.cos(t),r*Math.sin(t)])}
+    for(let k=0;k<=18;k++){const t=(90+10*k)*Math.PI/180;p.push([-h+r*Math.cos(t),r*Math.sin(t)])}
+    p.push(p[0]);const ra=rot*Math.PI/180,c=Math.cos(ra),s=Math.sin(ra);return p.map(([x,y])=>[cx+x*c-y*s,cy+x*s+y*c,z])}
+  function levels(top,bot,step){const z=[];if(!(step>0))step=Math.abs(top-bot)||1;let c=top;let n=0;while(c-step>bot+1e-6&&n<40){c-=step;z.push(c);n++}z.push(bot);return z}
+  function runCycle(cyc,x,y,i,ovr){
+    const q=k=>ovr&&ovr[k]!==undefined?ovr[k]:qv(cyc,k);const n=cyc.n;const R=S.tR||0;
+    const top=q(203),clr=top+q(200),clr2=top+Math.max(q(200),q(204));
+    let depth=q(201);
+    if(CY[n]&&CY[n].g==='sl')return runSL(cyc,x,y,i);
+    if(depth>0&&CY[n]&&CY[n].q.includes(201)&&n!==240)W(i,'Cyklus '+n+': hĺbka Q201 je kladná – TNC obrába smerom nahor alebo hlási chybu');
+    const bot=top+depth;const start=[x,y,S.P.z];
+    const seq=[];const add=(k,p)=>seq.push({k,p});
+    add('cr',[start,[x,y,Math.max(S.P.z,clr)],[x,y,clr]]);
+    const g=CY[n]?CY[n].g:null;
+    if(g==='drill'&&n!==208){
+      let b=bot;if(n===240&&q(343)===1)b=top-Math.abs(q(344))/2;
+      if(n===204){b=top-q(250)-q(249)-1;add('cr',[[x,y,clr],[x,y,b]]);add('c',[[x,y,b],[x,y,top-q(250)+q(249)]]);add('cr',[[x,y,top-q(250)+q(249)],[x,y,clr2]])}else{
+      add('c',[[x,y,clr],[x,y,b]]);add('cr',[[x,y,b],[x,y,clr2]])}}
+    else if(g==='thread'){
+      const ext=n===267;const D=q(335);const rr=ext?D/2+R:D/2-R;const pitch=Math.abs(q(239))||1;
+      if(rr<=0){E(i,'Nástroj je väčší ako menovitý priemer závitu Q335');return false}
+      if(n===264||n===265){const hd=n===264?top+q(356):bot;add('c',[[x,y,clr],[x,y,hd]]);add('cr',[[x,y,hd],[x,y,clr]])}
+      if(n===263){add('c',[[x,y,clr],[x,y,top+q(356)]]);add('cr',[[x,y,top+q(356)],[x,y,clr]])}
+      const turns=Math.min(200,Math.abs(bot-top)/pitch);const sx=ext?x+rr+2*R:x;
+      add('cr',[[x,y,clr],[sx,y,clr],[sx,y,bot]]);
+      const h=arcSweep(x,y,rr,0,(q(239)>=0?1:-1)*q(351)*turns*2*Math.PI,bot,top);h.unshift([sx,y,bot]);add('c',h);
+      const e=h[h.length-1];add('cr',[e,[sx,y,e[2]],[x,y,clr2]])}
+    else if(n===254){
+      const rc=q(375)/2,cx=q(216),cy=q(217),w=q(219)/2-R-q(368);if(w<0){E(i,'Šírka drážky Q219 je menšia ako priemer nástroja');return false}
+      const zs=levels(top,bot,q(202));const reps=Math.max(1,Math.round(q(377)));const a0=q(376),len=q(248),stp=q(378);
+      for(let r=0;r<reps;r++){const a=(a0+r*stp)*Math.PI/180,sw=len*Math.PI/180;
+        const s0=[cx+rc*Math.cos(a),cy+rc*Math.sin(a)];add('cr',[[S.P.x,S.P.y,clr],[s0[0],s0[1],clr]]);
+        for(const z of zs){add('c',arcSweep(cx,cy,rc,a,sw,z,z));if(w>0.01){add('c',arcSweep(cx,cy,rc+w,a,sw,z,z));add('c',arcSweep(cx,cy,rc-w,a+sw,-sw,z,z))}}
+        add('cr',[seq[seq.length-1].p.slice(-1)[0],[s0[0],s0[1],clr2]])}}
+    else if(n===258){
+      const nc=Math.max(3,Math.round(q(572)));const half=Math.PI/nc;const rv=q(573)===1?q(571)/2:q(571)/2/Math.cos(half);
+      const zs=levels(top,bot,q(202));const step=Math.max(0.1,q(370)*(R||1));const rot=q(224)*Math.PI/180;
+      const poly=(r,z)=>{const p=[];for(let k=0;k<=nc;k++){const a=rot+k*2*half;p.push([x+r*Math.cos(a),y+r*Math.sin(a),z])}return p};
+      const rmin=rv+(R+q(368))/Math.cos(half),rmax=Math.max(q(222)/2,rv)+R;
+      for(const z of zs){let r=rmax,k=0;while(r>rmin&&k<60){add('c',poly(r,z));r-=step;k++}add('c',poly(rmin,z))}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[x,y,clr2]])}
+    else if(n===232||n===230){
+      const x0=q(225),y0=q(226),L=q(218),Wd=q(219);const zs=n===232?levels(q(227),q(386),q(202)):[q(227)];
+      const step=n===232?Math.max(0.1,q(370)*(R||1)):Wd/Math.max(1,q(240)-1);
+      add('cr',[[x,y,clr],[x0-R,y0,clr]]);
+      for(const z of zs){const p=[];let yy=y0,k=0,dir=1;while(yy<=y0+Wd+1e-6&&k<400){p.push([dir>0?x0-R:x0+L+R,yy,z],[dir>0?x0+L+R:x0-R,yy,z]);yy+=step;dir=-dir;k++}add('c',p)}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[x0,y0,top+q(200)+(n===232?q(204):0)]])}
+    else if(n===225){W(i,'Gravírovanie textu sa v simulácii nekreslí');return true}
+    else if(n===208){const rr=Math.max(0,q(335)/2-R);const pitch=Math.abs(q(334))||1;const turns=Math.min(60,Math.ceil(Math.abs(bot-clr)/pitch));
+      const p=arcSweep(x,y,rr,0,turns*2*Math.PI,clr,bot);p.unshift([x,y,clr]);add('c',p);add('c',circ(x,y,rr,bot));add('cr',[[x+rr,y,bot],[x,y,bot],[x,y,clr2]])}
+    else if(n===251||n===256){
+      const L=q(218),Wd=q(219),rot=q(224),pos=q(367);let cx=x,cy=y;
+      if(n===251&&pos>0){const hl=L/2,hw=Wd/2;const o=[[0,0],[hl,hw],[-hl,hw],[-hl,-hw],[hl,-hw]][pos]||[0,0];const ra=rot*Math.PI/180;cx=x+o[0]*Math.cos(ra)-o[1]*Math.sin(ra);cy=y+o[0]*Math.sin(ra)+o[1]*Math.cos(ra)}
+      const step=Math.max(0.1,q(370)*(R||1));const zs=levels(top,bot,q(202));const rc=q(220);
+      for(const z of zs){const loops=[];
+        if(n===251){const off=R+q(368);let a=L/2-off,b=Wd/2-off;if(a<=0||b<=0){E(i,'Nástroj je väčší ako kapsa');break}
+          let k=0;while(a>0&&b>0&&k<60){loops.push(rrect(cx,cy,2*a,2*b,Math.max(0,rc-(L/2-a)),rot,z));a-=step;b-=step;k++}loops.reverse()}
+        else{const off=R+q(368);const maxA=Math.max(q(424),L)/2+R;let a=L/2+off,b=Wd/2+off,k=0;const base=[];while(a<=maxA+1e-6&&k<60){base.push(rrect(cx,cy,2*a,2*b,rc+(a-L/2),rot,z));a+=step;b+=step;k++}if(!base.length)base.push(rrect(cx,cy,L+2*off,Wd+2*off,rc+off,rot,z));loops.push(...base.reverse())}
+        for(const lp of loops)add('c',lp)}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[cx,cy,clr2]])}
+    else if(n===252||n===257){
+      const zs=levels(top,bot,q(202));const step=Math.max(0.1,q(370)*(R||1));
+      for(const z of zs){const rs=[];
+        if(n===252){let r=q(223)/2-R-q(368);if(r<=0){E(i,'Nástroj je väčší ako kapsa');break}let k=0;while(r>0&&k<80){rs.push(r);r-=step;k++}rs.reverse()}
+        else{let r=Math.max(q(222),q(223))/2+R;const rmin=q(223)/2+R+q(368);let k=0;while(r>rmin&&k<80){rs.push(r);r-=step;k++}rs.push(rmin)}
+        for(const r of rs)add('c',circ(x,y,r,z))}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[x,y,clr2]])}
+    else if(n===253){const L=q(218),Wd=q(219),rot=q(374);const zs=levels(top,bot,q(202));
+      if(Wd<=2*R)W(i,'Šírka drážky Q219 musí byť väčšia ako priemer nástroja');
+      for(const z of zs){add('c',slot(x,y,Math.max(Wd,L-2*R),Math.max(0.01,Wd-2*R),rot,z))}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[x,y,clr2]])}
+    else if(n===233){const L=q(218),Wd=q(219),ax=q(350);const step=Math.max(0.1,q(370)*(R||1));const zs=levels(q(227),q(386),q(202));
+      for(const z of zs){const p=[];if(ax!==2){let yy=y,k=0,dir=1;while(yy<=y+Wd+1e-6&&k<400){p.push([dir>0?x-R:x+L+R,yy,z],[dir>0?x+L+R:x-R,yy,z]);yy+=step;dir=-dir;k++}}
+        else{let xx=x,k=0,dir=1;while(xx<=x+L+1e-6&&k<400){p.push([xx,dir>0?y-R:y+Wd+R,z],[xx,dir>0?y+Wd+R:y-R,z]);xx+=step;dir=-dir;k++}}
+        add('c',p)}
+      add('cr',[seq[seq.length-1].p.slice(-1)[0],[x,y,top+q(204)]])}
+    else{return false}
+    // pripoj do pohybov
+    for(const s of seq){if(s.p.length<2)continue;push(s.k,s.p,i)}
+    const endp=seq[seq.length-1].p.slice(-1)[0];S.P={x:endp[0],y:endp[1],z:endp[2]};return true
+  }
+  /* ---- SL cykly: kontúry z podprogramov ---- */
+  function getContour(lbl,i){
+    const a=labels[lbl];if(a===undefined)return null;const bl=[];
+    for(let j=a+1;j<nodes.length;j++){if(nodes[j].t==='lbl'||nodes[j].t==='end')break;bl.push(j)}
+    const first=bl.find(j=>nodes[j].t==='path'&&nodes[j].kw==='L');if(first===undefined){E(i,'Kontúra LBL '+lbl+' nezačína blokom L');return null}
+    const fn=nodes[first];const rc=fn.rc||'R0';
+    const pos='L '+['X','Y'].map(ax=>fn.c[ax]?(fn.c[ax].inc?'I':'')+ax+fn.c[ax].v:'').filter(Boolean).join(' ')+' Z+0 R0 F1000';
+    const sub=['BEGIN PGM SLC MM',pos,...bl.filter(j=>j!==first).map(j=>blocks[j].replace(/\bR[LR]\b/g,'R0')),'END PGM SLC MM'];
+    let r;try{r=simulate(sub,toolTable,{Q,sub:1})}catch(e){return null}
+    const els=r.moves.filter(m=>m.i>=2&&m.k!=='r').map(m=>({pts:m.pts.map(p=>[p[0],p[1],0]),arc:m.arc}));
+    if(!els.length){E(i,'Kontúra LBL '+lbl+' je prázdna');return null}
+    let A=0;for(const e of els)for(let k=1;k<e.pts.length;k++){const p=e.pts[k-1],q2=e.pts[k];A+=p[0]*q2[1]-q2[0]*p[1]}
+    const s0=els[0].pts[0],e0=els[els.length-1].pts.slice(-1)[0];
+    return{els,rc,ccw:A>0,closed:hyp(s0[0]-e0[0],s0[1]-e0[1])<0.01}
+  }
+  function atZ(els,z){return els.map(e=>({pts:e.pts.map(p=>[p[0],p[1],z]),arc:e.arc}))}
+  function loopPts(out){const p=[];for(const o of out)for(const q2 of o)p.push(q2);return p}
+  function area(p){let A=0;for(let k=1;k<p.length;k++)A+=p[k-1][0]*p[k][1]-p[k][0]*p[k-1][1];return A/2}
+  function runSL(cyc,x,y,i){
+    const n=cyc.n;const R=S.tR||0;const add=(k,p)=>{if(p.length>1)push(k,p,i)};
+    const q=k=>qv(cyc,k);
+    const d20=S.sl20?(k=>qv(S.sl20,k)):null;
+    if(!S.sl14){E(i,'SL cyklus '+n+' bez CYCL DEF 14 (CONTOUR)');return true}
+    if(n!==25&&n!==275&&!d20){E(i,'SL cyklus '+n+' vyžaduje CYCL DEF 20 CONTOUR DATA');return true}
+    if(n===21){W(i,'Predvŕtanie (21) sa v simulácii nekreslí');return true}
+    const C=S.sl14.map(l=>getContour(l,i)).filter(Boolean);if(!C.length)return true;
+    let top,bot,step,clrZ,allow;
+    if(n===25){top=q(5);bot=q(5)+q(1);step=q(10);clrZ=q(7);allow=q(3)}
+    else if(n===275){top=q(203);bot=q(203)+q(201);step=q(202);clrZ=q(203)+q(204);allow=q(368)}
+    else{top=d20(5);bot=d20(5)+d20(1);step=n===23?Math.abs(d20(1)):q(10);clrZ=d20(7);allow=n===24?q(14):d20(3)}
+    if(bot>top)W(i,'Hĺbka frézovania je kladná');
+    const zs=n===23?[bot]:levels(top,bot,step);
+    const go=(p)=>{add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ],[p[0],p[1],clrZ],[p[0],p[1],p[2]]]);add('c',p);const e=p[p.length-1];S.P={x:e[0],y:e[1],z:e[2]}};
+    if(n===25||n===275){const c=C[0];const sd=c.rc==='RL'?1:c.rc==='RR'?-1:0;
+      for(const z of zs){const r=offsetChain(atZ(c.els,z),sd*(R+allow),c.closed&&sd!==0);go(loopPts(r.out));r.bad.forEach(()=>W(i,'Kontúrový ťah: nástroj je príliš veľký pre niektorý prvok'))}}
+    else{
+      const ovl=Math.max(0.1,(d20(2)||1)*(R||1));
+      C.forEach((c,k)=>{
+        const pocket=c.rc==='RL'?c.ccw:c.rc==='RR'?!c.ccw:k===0;
+        const din=c.ccw?1:-1;const side=pocket?din:-din;
+        if(!c.closed)W(i,'Kontúra LBL '+S.sl14[k]+' nie je uzavretá');
+        for(const z of zs){
+          const base=R+allow;const loops=[];
+          const r0=offsetChain(atZ(c.els,z),side*base,true);const p0=loopPts(r0.out);
+          if(r0.bad.length){E(i,'Nástroj je príliš veľký pre kontúru LBL '+S.sl14[k]);break}
+          loops.push(p0);
+          if(pocket&&n===22||pocket&&n===23){let dd=base+ovl,A0=Math.abs(area(p0)),sg=Math.sign(area(p0));
+            for(let m=0;m<60;m++){const r1=offsetChain(atZ(c.els,z),side*dd,true);if(r1.bad.length)break;const p1=loopPts(r1.out);const a1=area(p1);
+              if(Math.sign(a1)!==sg||Math.abs(a1)>=A0||Math.abs(a1)<ovl*ovl)break;loops.push(p1);A0=Math.abs(a1);dd+=ovl}
+            loops.reverse()}
+          for(const lp of loops)go(lp)}
+      })}
+    add('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,clrZ]]);S.P.z=clrZ;return true
+  }
+  function callCycle(i,at){
+    if(!S.cyc){E(i,'Volanie cyklu bez definície CYCL DEF');return}
+    if(!S.tool&&S.tool!==0)W(i,'Volanie cyklu bez TOOL CALL');
+    if(!S.spindle&&CY[S.cyc.n]&&S.cyc.n!==247)W(i,'Cyklus sa volá s vypnutým vretenom');
+    if(S.rc!=='R0')E(i,'Cyklus sa volá s aktívnou korekciou '+S.rc+' – musí byť R0');
+    S.cyc.called=true;const isSL=CY[S.cyc.n]&&CY[S.cyc.n].g==='sl';
+    if(isSL&&!allKnown()){S.known={x:true,y:true,z:true};S.P.z=Math.max(S.P.z,50)}
+    if(!allKnown()){W(i,'Poloha nástroja pred cyklom nie je známa');return}
+    const p=at||S.P;if(!runCycle(S.cyc,p.x,p.y,i))W(i,'Cyklus '+S.cyc.n+' sa v simulácii neznázorňuje')
+  }
+  function patternCall(n,i){
+    const c={n:n.n,q:n.q};const q=k=>qv(c,k);
+    if(!S.cyc){E(i,'Vzor '+n.n+': najprv definujte obrábací cyklus (napr. 200)');return}
+    if(!allKnown()){W(i,'Poloha pred vzorom nie je známa');S.known={x:true,y:true,z:true}}
+    const pts=[];
+    if(n.n===220){const cx=q(216),cy=q(217),r=q(244)/2,a0=q(245),a1=q(246),num=Math.max(1,Math.round(q(241)));let st=q(247);
+      if(!st){const span=a1-a0;st=Math.abs(span)>=360-1e-9?span/num:(num>1?span/(num-1):0)}
+      for(let k=0;k<num;k++){const a=(a0+st*k)*Math.PI/180;pts.push([cx+r*Math.cos(a),cy+r*Math.sin(a)])}}
+    else{const x0=q(225),y0=q(226),dx=q(237),dy=q(238),nc=Math.max(1,Math.round(q(242))),nr=Math.max(1,Math.round(q(243))),a=q(224)*Math.PI/180;
+      for(let r=0;r<nr;r++)for(let k=0;k<nc;k++){const kk=r%2?nc-1-k:k;const ux=kk*dx,uy=r*dy;pts.push([x0+ux*Math.cos(a)-uy*Math.sin(a),y0+ux*Math.sin(a)+uy*Math.cos(a)])}}
+    S.cyc.called=true;const ovr={200:q(200),203:q(203),204:q(204)};
+    const zSafe=q(203)+(q(301)?Math.max(q(204),q(200)):q(200));
+    pts.forEach((pt,k)=>{
+      const z=k===0?Math.max(S.P.z,q(203)+Math.max(q(200),q(204))):zSafe;
+      push('cr',[[S.P.x,S.P.y,S.P.z],[S.P.x,S.P.y,z],[pt[0],pt[1],z]],i);S.P={x:pt[0],y:pt[1],z};
+      runCycle(S.cyc,pt[0],pt[1],i,ovr);S.P.z=k===pts.length-1?q(203)+Math.max(q(200),q(204)):zSafe;
+    })
+  }
+  /* ---- hlavná slučka ---- */
+  let pc=0,steps=0;const stack=[];const rep={};let ended=false;
+  while(pc<nodes.length&&steps<200000){
+    steps++;const n=nodes[pc],i=pc;let next=pc+1;
+    try{
+    switch(n.t){
+      case 'blk1':{const c=n.c;blk.min=[val(c.X?c.X.v:'+0',Q),val(c.Y?c.Y.v:'+0',Q),val(c.Z?c.Z.v:'+0',Q)];blk.ax=n.ax;break}
+      case 'blk2':{if(!blk.min){E(i,'BLK FORM 0.2 bez 0.1');break}const c=n.c,mn=blk.min;const g=(a,k)=>c[a]?(c[a].inc?mn[k]+val(c[a].v,Q):val(c[a].v,Q)):mn[k];
+        const mx=[g('X',0),g('Y',1),g('Z',2)];S.stock={min:mn.map((v,k)=>Math.min(v,mx[k])),max:mn.map((v,k)=>Math.max(v,mx[k]))};
+        if(mx.some((v,k)=>v===mn[k]))E(i,'Polotovar má nulový rozmer');break}
+      case 'tdef':{break}
+      case 'tcall':{
+        let id=n.tool.replace(/"/g,'');if(/^QS?\d+$/i.test(id))id=String(Q[id.toUpperCase()]||0);
+        if(id===''){if(S.tool===null)E(i,'TOOL CALL bez čísla nástroja');}else S.tool=id;
+        if(!n.ax&&id!=='')E(i,'TOOL CALL: chýba os nástroja (Z)');
+        if(n.ax&&n.ax!=='Z')W(i,'Simulácia predpokladá os nástroja Z');
+        let tt=toolTable.find(t=>String(t.t)===String(S.tool)||(t.name&&t.name===S.tool));
+        const def=nodes.slice(0,i).reverse().find(x=>x.t==='tdef'&&x.tool.replace(/"/g,'')===String(S.tool));
+        let R=tt?+tt.r:(def&&def.R?+def.R:NaN);if(isNaN(R)){R=5;W(i,'Nástroj '+S.tool+' nie je v tabuľke nástrojov – simulácia použije R5')}
+        if(n.DR)R+=val(sv(n.DR),Q)||0;S.tR=R;
+        if(n.F){const f=val(sv(n.F),Q);if(!isNaN(f))S.F=f}
+        if(n.S&&!(val(sv(n.S),Q)>0))E(i,'Otáčky S musia byť kladné');
+        S.spindle=false;
+        tools.push({i,id:S.tool,R,name:tt?tt.name:'',S:n.S,F:n.F});break}
+      case 'path':{
+        const pre=mfun(n,i,true);
+        if(n.rc)S.rc=n.rc;
+        if(n.kw==='RND'||n.kw==='CHF'){
+          const v=n.kw==='RND'?Math.abs(val(n.rad||'+0',Q)):Math.abs(val(sv(n.len||'0'),Q));
+          if(!(v>0))E(i,n.kw+': chýba hodnota');
+          const lastMv=moves[moves.length-1];if(!lastMv||lastMv.k==='r'||lastMv.k==='cr')E(i,n.kw+' musí nasledovať po prvku kontúry s posuvom');
+          let F=S.F;if(n.f&&n.f!=='MAX'){const f=val(sv(n.f),Q);if(!isNaN(f))F=f}
+          S.pend={t:n.kw,v,i,mv:lastMv,F};break}
+        if(n.kw==='CC'){const t=target(n,i);if(!n.c.X&&!n.c.Y){S.cc=[S.P.x,S.P.y]}else S.cc=[t.x,t.y];break}
+        let kind=feedOf(n,i);let mv=null;
+        if(n.kw==='L'){const t=target(n,i);if(n.c.A||n.c.B||n.c.C)W(i,'Rotačné osi A/B/C sa v simulácii nezobrazujú');
+          mv=lineTo(t,i,kind==='r'?'r':'f')}
+        else if(n.kw==='LP'){if(!S.cc){E(i,'LP bez pólu CC');break}
+          const pr=n.c.PR?(n.c.PR.inc?hyp(S.P.x-S.cc[0],S.P.y-S.cc[1])+val(n.c.PR.v,Q):val(n.c.PR.v,Q)):hyp(S.P.x-S.cc[0],S.P.y-S.cc[1]);
+          const pa0=Math.atan2(S.P.y-S.cc[1],S.P.x-S.cc[0])*180/Math.PI;const pa=n.c.PA?(n.c.PA.inc?pa0+val(n.c.PA.v,Q):val(n.c.PA.v,Q)):pa0;
+          const t=target(n,i);t.x=S.cc[0]+pr*Math.cos(pa*Math.PI/180);t.y=S.cc[1]+pr*Math.sin(pa*Math.PI/180);t.kx=t.ky=true;mv=lineTo(t,i,kind==='r'?'r':'f')}
+        else if(n.kw==='C'||n.kw==='CP'){
+          if(!S.cc){E(i,n.kw+' bez stredu kruhu CC');break}
+          let t=target(n,i);const ccw=n.dr!=='-';let full=false;
+          if(n.kw==='CP'){const r=hyp(S.P.x-S.cc[0],S.P.y-S.cc[1]);const a0=Math.atan2(S.P.y-S.cc[1],S.P.x-S.cc[0]);const ipa=n.c.PA?val(n.c.PA.v,Q):0;
+            const a=n.c.PA&&n.c.PA.inc?a0+ipa*Math.PI/180:(ipa*Math.PI/180);let sw=n.c.PA&&n.c.PA.inc?ipa*Math.PI/180:(a-a0);
+            const pts=arcSweep(S.cc[0],S.cc[1],r,a0,sw,S.P.z,t.z);mv=push(kind==='r'?'r':'f',pts,i);const e=pts[pts.length-1];S.P={x:e[0],y:e[1],z:e[2]};
+            const tg=sw>0?left(norm(e[0]-S.cc[0],e[1]-S.cc[1])):right(norm(e[0]-S.cc[0],e[1]-S.cc[1]));S.lastDir=tg}
+          else{
+            const r0=hyp(S.P.x-S.cc[0],S.P.y-S.cc[1]),r1=hyp(t.x-S.cc[0],t.y-S.cc[1]);
+            if(Math.abs(r0-r1)>0.016)E(i,'Koncový bod nie je na kružnici okolo CC (rozdiel '+fnum(Math.abs(r0-r1))+')');
+            full=hyp(t.x-S.P.x,t.y-S.P.y)<1e-6;
+            const pts=arcPts(S.cc[0],S.cc[1],S.P.x,S.P.y,t.x,t.y,ccw,S.P.z,t.z,full);mv=push(kind==='r'?'r':'f',pts,i);
+            S.P={x:t.x,y:t.y,z:t.z};const e=pts[pts.length-1];S.lastDir=ccw?left(norm(e[0]-S.cc[0],e[1]-S.cc[1])):right(norm(e[0]-S.cc[0],e[1]-S.cc[1]))}
+        }
+        else if(n.kw==='CR'){const t=target(n,i);const r=val(n.rad||'+0',Q);const ccw=n.dr!=='-';
+          const dx=t.x-S.P.x,dy=t.y-S.P.y,ch=hyp(dx,dy);
+          if(ch<1e-9){E(i,'CR: koncový bod = počiatočný bod');break}
+          if(Math.abs(r)*2<ch-1e-6){E(i,'CR: polomer je príliš malý pre danú tetivu');break}
+          const h=Math.sqrt(Math.max(0,r*r-ch*ch/4));const L=left(norm(dx,dy));let s=(ccw?1:-1)*(r>0?1:-1);
+          const cx=S.P.x+dx/2+L[0]*h*s,cy=S.P.y+dy/2+L[1]*h*s;
+          const pts=arcPts(cx,cy,S.P.x,S.P.y,t.x,t.y,ccw,S.P.z,t.z);mv=push(kind==='r'?'r':'f',pts,i);S.P={x:t.x,y:t.y,z:t.z};
+          S.lastDir=ccw?left(norm(t.x-cx,t.y-cy)):right(norm(t.x-cx,t.y-cy))}
+        else if(n.kw==='CT'){const t=target(n,i);const d=S.lastDir;if(!d){E(i,'CT bez predchádzajúceho prvku kontúry');mv=lineTo(t,i,'f');break}
+          const nn=left(d);const dd=[S.P.x-t.x,S.P.y-t.y];const den=2*(nn[0]*dd[0]+nn[1]*dd[1]);
+          if(Math.abs(den)<1e-9){mv=lineTo(t,i,'f')}else{const k=-(dd[0]*dd[0]+dd[1]*dd[1])/den;const cx=S.P.x+nn[0]*k,cy=S.P.y+nn[1]*k;const ccw=k>0;
+            const pts=arcPts(cx,cy,S.P.x,S.P.y,t.x,t.y,ccw,S.P.z,t.z);mv=push(kind==='r'?'r':'f',pts,i);S.P={x:t.x,y:t.y,z:t.z};S.lastDir=ccw?left(norm(t.x-cx,t.y-cy)):right(norm(t.x-cx,t.y-cy))}}
+        if(mv&&S.pend)applyPend(mv,i);else if(S.pend&&n.kw!=='CC'){/* čaká */}
+        if(S.m89&&n.kw==='L')callCycle(i);
+        if(mfun(n,i,false)==='end')ended=true;
+        break}
+      case 'appr':appr(n,i);break;
+      case 'cycdef':{
+        if(!CY[n.n])break;
+        if(n.probe||CY[n.n].g==='probe'){if(S.rc!=='R0')E(i,'Snímací cyklus s aktívnou korekciou '+S.rc);break}
+        if(CY[n.n].g==='pat'){patternCall(n,i);break}
+        if(n.n===20){S.sl20={n:20,q:n.q};break}
+        if(n.n===270){S.sl270={n:270,q:n.q};break}
+        if(CY[n.n].def)break;
+        if(S.cyc&&!S.cyc.called&&!S.cyc.warned)W(S.cyc.i,'Cyklus '+S.cyc.n+' je definovaný, ale nebol zavolaný (CYCL CALL / M99)');
+        S.cyc={n:n.n,q:n.q,i};S.m89=false;break}
+      case 'oldcyc':{
+        const r=n.rest;let m;
+        if(n.n===7&&n.sub>0){retrans(()=>{for(const t of r.split(/\s+/).filter(Boolean)){if((m=/^(I?)([XYZ])(.+)$/.exec(t))){const k='d'+m[2].toLowerCase();const v=val(m[3],Q);S.tr[k]=m[1]?S.tr[k]+v:v}}})}
+        if(n.n===8&&n.sub===1){retrans(()=>{S.tr.mx=/\bX\b/.test(r)?-1:1;S.tr.my=/\bY\b/.test(r)?-1:1;S.tr.mz=/\bZ\b/.test(r)?-1:1})}
+        if(n.n===10&&n.sub===1){m=/(I?)ROT\s*([+-]?.+)$/.exec(r);if(m)retrans(()=>{const v=val(sv(m[2]),Q);S.tr.rot=m[1]?S.tr.rot+v:v})}
+        if(n.n===11&&n.sub===1){m=/SCL\s*([+-]?[\d.]+|Q\d+)/.exec(r);if(m)retrans(()=>{S.tr.scl=val(sv(m[1]),Q)||1})}
+        if(n.n===26&&n.sub===1){retrans(()=>{for(const a of['X','Y','Z']){const k=new RegExp('\\b'+a+'\\s*([\\d.]+)').exec(r);S.tr['s'+a.toLowerCase()]=k?(+k[1]||1):1}});if(/CC[XYZ]/.test(r)&&!/CC[XYZ][+-]?0(\s|$)/.test(r))W(i,'Stred zmeny mierky CCX/CCY sa v simulácii neuvažuje')}
+        if(n.n===14&&n.sub===1){m=/LABEL\s*(.*)$/.exec(r);if(!m)E(i,'CYCL DEF 14.1: chýba CONTOUR LABEL');else{S.sl14=m[1].split('/').map(x=>x.trim().replace(/"/g,'')).filter(Boolean);for(const l of S.sl14)if(labels[l]===undefined)E(i,'Kontúra LBL '+l+' neexistuje')}}
+        if(n.n===19&&n.sub===1)W(i,'Naklopenie roviny (cyklus 19) sa v simulácii nezobrazuje');
+        if(n.n===12&&n.sub===1)W(i,'PGM CALL – volaný program sa nesimuluje');
+        if(!OLD[n.n])W(i,'Cyklus '+n.n+' sa nesimuluje');
+        break}
+      case 'trans':{retrans(()=>{if(n.mode==='RESET'){S.tr.dx=S.tr.dy=S.tr.dz=0}else{for(const [a,k] of [['X','dx'],['Y','dy'],['Z','dz']]){const c=n.c[a];if(c){const v=val(c.v,Q);S.tr[k]=c.inc?S.tr[k]+v:v}}}});break}
+      case 'ccall':case 'ccallpos':{
+        mfun(n,i,true);
+        if(n.t==='ccallpos'){const t=target(n,i);const z=S.P.z;lineTo({x:t.x,y:t.y,z:Math.max(z,t.z)},i,'r');callCycle(i,{x:t.x,y:t.y,z:t.z})}
+        else callCycle(i);
+        if(mfun(n,i,false)==='end')ended=true;break}
+      case 'ccallpat':W(i,'CYCL CALL PAT (PATTERN DEF) sa v simulácii neznázorňuje');break;
+      case 'lbl':{if(n.lbl==='0'){if(stack.length){next=stack.pop()}else{/* koniec podprogramu bez volania */}}break}
+      case 'call':{
+        if(n.lbl==='0')break;const tgt=labels[n.lbl];if(tgt===undefined)break;
+        if(n.rep>0&&tgt<i){if(rep[i]===undefined)rep[i]=n.rep;if(rep[i]>0){rep[i]--;next=tgt+1}else{delete rep[i]}}
+        else{if(stack.length>19){E(i,'Príliš hlboké vnáranie podprogramov');ended=true;break}stack.push(i+1);next=tgt+1}
+        break}
+      case 'qset':{Q[n.q]=evalExpr(n.expr,Q);break}
+      case 'fn':{
+        const b=n.body.toUpperCase();let m;
+        if(n.fn>=9&&n.fn<=12){m=/^IF\s*(\S+)\s*(EQU|NE|GT|LT)\s*(\S+)\s*GOTO\s*LBL\s*"?([^"\s]+)"?/.exec(b);if(!m){E(i,'Chybný podmienený skok');break}
+          const a=val(sv(m[1]),Q),c=val(sv(m[3]),Q);const ok={EQU:a===c,NE:a!==c,GT:a>c,LT:a<c}[m[2]];
+          if(ok){if(labels[m[4]]===undefined){E(i,'Návestie '+m[4]+' neexistuje');break}next=labels[m[4]]+1}break}
+        m=/^(QL?R?\d+)\s*=\s*(.*)$/.exec(b);if(!m){if(n.fn===14){E(i,'FN 14: chybové hlásenie programu');ended=true}break}
+        const lhs=m[1],r=m[2].trim();let v;
+        const two=(op)=>{const k=r.split(op);return[val(sv(k[0]),Q),val(sv(k.slice(1).join(op).trim()),Q)]};
+        switch(n.fn){
+          case 0:v=val(sv(r),Q);break;
+          case 1:{const k=r.match(/^(\S+)\s*\+\s*(\S+)$/);v=val(sv(k[1]),Q)+val(sv(k[2]),Q);break}
+          case 2:{const k=r.match(/^(\S+)\s*-\s*(\S+)$/);v=val(sv(k[1]),Q)-val(sv(k[2]),Q);break}
+          case 3:{const k=r.match(/^(\S+)\s*\*\s*(\S+)$/);v=val(sv(k[1]),Q)*val(sv(k[2]),Q);break}
+          case 4:{const k=two('DIV');if(k[1]===0)throw new Error('delenie nulou');v=k[0]/k[1];break}
+          case 5:{v=Math.sqrt(val(sv(r.replace('SQRT','')),Q));break}
+          case 6:{v=FNS.SIN(val(sv(r.replace('SIN','')),Q));break}
+          case 7:{v=FNS.COS(val(sv(r.replace('COS','')),Q));break}
+          case 8:{const k=two('LEN');v=hyp(k[0],k[1]);break}
+          case 13:{const k=two('ANG');v=Math.atan2(k[0],k[1])*180/Math.PI;break}
+          default:W(i,'FN '+n.fn+' sa nesimuluje')}
+        if(v!==undefined){if(isNaN(v))E(i,'Výsledok nie je číslo');else Q[lhs]=v}
+        break}
+      case 'stop':{if(mfun(n,i,false)==='end')ended=true;break}
+      case 'plane':{if(!n.reset){S.plane=true;W(i,'Naklopenie roviny (PLANE) sa v simulácii nezobrazuje')}else S.plane=false;break}
+      case 'callpgm':W(i,'CALL PGM – volaný program sa nesimuluje');break;
+      case 'end':ended=true;break;
+    }
+    }catch(e){E(i,e.message||String(e))}
+    if(ended)break;
+    pc=next
+  }
+  if(steps>=200000)E(pc,'Program sa pravdepodobne zacyklil (nekonečná slučka)');
+  if(S.cyc&&!S.cyc.called)W(S.cyc.i,'Cyklus '+S.cyc.n+' je definovaný, ale nebol zavolaný (CYCL CALL / M99)');
+  if(S.pend)W(S.pend.i,S.pend.t+' nemá nasledujúci prvok kontúry');
+  // dedup + zoradenie
+  if(!opt.sub)compensate(moves,W);
+  const seen=new Set();const out=msgs.filter(m=>{const k=m.i+m.l+m.m;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.i-b.i);
+  for(const mv of moves)mv.dpts=mv.cpts||mv.pts;
+  // štatistiky
+  let lf=0,lr=0,tf=0;let zmin=Infinity;for(const mv of moves){let l=0;for(let k=1;k<mv.dpts.length;k++){const a=mv.dpts[k-1],b=mv.dpts[k];l+=Math.sqrt((b[0]-a[0])**2+(b[1]-a[1])**2+(b[2]-a[2])**2);zmin=Math.min(zmin,b[2])}
+    mv.len=l;if(mv.k==='r'||mv.k==='cr')lr+=l;else{lf+=l;tf+=l/(mv.F>0?mv.F:500)}}
+  const time=tf+lr/10000+tools.length*(6/60);
+  return {nodes,moves,msgs:out,stock:S.stock,tools,stats:{lf,lr,time,zmin},Q}
+}
+
+/* export pre TNC: ASCII bez diakritiky, CRLF */
+function toAscii(t){return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/[„“”]/g,'"').replace(/[^\x09\x0a\x0d\x20-\x7e]/g,'?')}
+function exportFile(blocks){return toAscii(exportText(blocks)).replace(/\r?\n/g,'\r\n')}
+if(typeof module!=='undefined')module.exports={parse,simulate,importText,exportText,exportFile,evalExpr,val,sv,QD,CY,OLD,qDef,fnum,sgn,tokPath,offsetChain};
